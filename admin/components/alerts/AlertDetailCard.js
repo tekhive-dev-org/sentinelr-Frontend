@@ -57,8 +57,8 @@ export default function AlertDetailCard({ alert, isLoading }) {
     alert.status === 'active' &&
     (alert.severity === 'high' || alert.severity === 'critical');
   const isFalseAlarm = alert.status === 'false_alarm';
-  const severityStyle = SEVERITY_STYLES[alert.severity] || styles.pillLow;
-  const statusStyle = STATUS_STYLES[alert.status] || styles.statusActive;
+  const severityStyle = SEVERITY_STYLES[alert.severity] || styles.pillUnknown;
+  const statusStyle = STATUS_STYLES[alert.status] || styles.statusUnknown;
 
   return (
     <div
@@ -70,10 +70,10 @@ export default function AlertDetailCard({ alert, isLoading }) {
         </span>
         <div className={styles.pills}>
           <span className={`${styles.pill} ${severityStyle}`}>
-            {alert.severity || 'unknown'}
+            {alert.severityLabel || alert.severity || 'Unknown'}
           </span>
           <span className={`${styles.statusPill} ${statusStyle}`}>
-            {alert.status_label || alert.status || 'unknown'}
+            {alert.statusLabel || alert.status || 'Unknown'}
           </span>
         </div>
       </header>
@@ -81,7 +81,7 @@ export default function AlertDetailCard({ alert, isLoading }) {
       <div className={styles.body}>
         <div className={styles.metaRow}>
           <span className={styles.typeLabel}>
-            {alert.type || 'Uncategorized'}
+            {alert.typeLabel || alert.type || 'Uncategorized'}
           </span>
           <span className={styles.metaSeparator} aria-hidden="true">&middot;</span>
           <time>

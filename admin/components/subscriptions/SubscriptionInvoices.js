@@ -1,10 +1,7 @@
-import { useState } from 'react';
+
 import SectionCard from '../users/SectionCard';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
-import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined';
-import SendOutlinedIcon from '@mui/icons-material/SendOutlined';
-import CircularProgress from '@mui/material/CircularProgress';
-import Tooltip from '@mui/material/Tooltip';
+
 import styles from './SubscriptionInvoices.module.css';
 
 const STATUS_STYLE = {
@@ -31,30 +28,8 @@ function formatAmount(amount, currency) {
   }).format(amount);
 }
 
-export default function SubscriptionInvoices({ invoices, isLoading, onDownload, onResend }) {
-  const [resendingId, setResendingId] = useState(null);
-  const [downloadingId, setDownloadingId] = useState(null);
+export default function SubscriptionInvoices({ invoices, isLoading }) {
   const isEmpty = !invoices || !Array.isArray(invoices) || invoices.length === 0;
-
-  const handleDownload = async (invoice) => {
-    if (!onDownload) return;
-    setDownloadingId(invoice.id);
-    try {
-      await onDownload(invoice.id);
-    } finally {
-      setDownloadingId(null);
-    }
-  };
-
-  const handleResend = async (invoice) => {
-    if (!onResend) return;
-    setResendingId(invoice.id);
-    try {
-      await onResend(invoice.id);
-    } finally {
-      setResendingId(null);
-    }
-  };
 
   return (
     <SectionCard
@@ -91,43 +66,6 @@ export default function SubscriptionInvoices({ invoices, isLoading, onDownload, 
                     {formatAmount(invoice.amount, invoice.currency)}
                   </span>
 
-                  {onDownload && (
-                    <Tooltip title="Download invoice PDF" arrow>
-                      <button
-                        type="button"
-                        className={styles.actionBtn}
-                        onClick={() => handleDownload(invoice)}
-                        disabled={downloadingId === invoice.id}
-                        aria-label={`Download invoice ${invoice.number || invoice.id}`}
-                      >
-                        {downloadingId === invoice.id ? (
-                          <CircularProgress size={14} aria-hidden="true" />
-                        ) : (
-                          <DownloadOutlinedIcon className="text-sm" aria-hidden="true" />
-                        )}
-                        <span>Download</span>
-                      </button>
-                    </Tooltip>
-                  )}
-
-                  {onResend && (
-                    <Tooltip title="Resend invoice via email" arrow>
-                      <button
-                        type="button"
-                        className={`${styles.actionBtn} ${styles.resendBtn}`}
-                        onClick={() => handleResend(invoice)}
-                        disabled={resendingId === invoice.id}
-                        aria-label={`Resend invoice ${invoice.number || invoice.id}`}
-                      >
-                        {resendingId === invoice.id ? (
-                          <CircularProgress size={14} aria-hidden="true" />
-                        ) : (
-                          <SendOutlinedIcon className="text-sm" aria-hidden="true" />
-                        )}
-                        <span>Resend</span>
-                      </button>
-                    </Tooltip>
-                  )}
                 </div>
               </div>
             );

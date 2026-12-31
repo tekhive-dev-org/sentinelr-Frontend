@@ -19,7 +19,10 @@ private data class EnforcementState(
   val bedtimeStart: String? = null,
   val bedtimeEnd: String? = null,
   val screenTimeExpired: Boolean = false,
+  val appBlockingEnabled: Boolean = false,
   val blockedPackages: Set<String> = emptySet(),
+  val webFilteringEnabled: Boolean = false,
+  val blockedDomains: Set<String> = emptySet(),
   val syncedAt: Long = 0L,
 ) {
   fun isBedtimeActive(now: Calendar = Calendar.getInstance()): Boolean {
@@ -51,7 +54,7 @@ private data class EnforcementState(
     if (isBedtimeActive()) {
       return "Bedtime is active"
     }
-    if (blockedPackages.contains(packageName)) {
+    if (appBlockingEnabled && blockedPackages.contains(packageName)) {
       return "This app is blocked"
     }
     return null
@@ -95,13 +98,27 @@ internal object SentinelrEnforcementStore {
       "quickPauseEnabled" to state.quickPauseEnabled,
       "bedtimeActive" to state.isBedtimeActive(),
       "screenTimeExpired" to state.screenTimeExpired,
+      "appBlockingEnabled" to state.appBlockingEnabled,
       "blockedPackagesCount" to state.blockedPackages.size,
+      "webFilteringEnabled" to state.webFilteringEnabled,
+      "blockedDomainsCount" to state.blockedDomains.size,
       "syncedAt" to state.syncedAt,
     )
   }
 
   fun getActiveReason(context: Context, packageName: String): String? {
     return readState(context).activeReason(context, packageName)
+  }
+
+  fun isDomainBlocked(context: Context, hostname: String): Boolean {
+    val state = readState(context)
+    if (!state.monitoringEnabled || !state.webFilteringEnabled) return false
+
+    val normalizedHost = hostname.trim().trimEnd('.').lowercase()
+    if (normalizedHost.isBlank()) return false
+    return state.blockedDomains.any { domain ->
+      normalizedHost == domain || normalizedHost.endsWith(".$domain")
+    }
   }
 
   fun isAccessibilityServiceEnabled(context: Context): Boolean {
@@ -165,7 +182,14 @@ internal object SentinelrEnforcementStore {
         bedtimeStart = payload.optString("bedtimeStart", null),
         bedtimeEnd = payload.optString("bedtimeEnd", null),
         screenTimeExpired = payload.optBoolean("screenTimeExpired", false),
+        appBlockingEnabled = payload.optBoolean("appBlockingEnabled", false),
         blockedPackages = payload.optJSONArray("blockedPackages").toStringSet(),
+        webFilteringEnabled = payload.optBoolean("webFilteringEnabled", false),
+        blockedDomains = payload.optJSONArray("blockedDomains")
+          .toStringSet()
+          .map { it.trim().trimEnd('.').lowercase() }
+          .filter { it.isNotBlank() }
+          .toSet(),
         syncedAt = payload.optLong("syncedAt", 0L),
       )
     } catch (_: Exception) {

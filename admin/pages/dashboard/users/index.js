@@ -1,190 +1,90 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "next/router";
-import AdminRouteGuard from "../../../components/shared/AdminRouteGuard";
 import AdminLayout from "../../../components/layout/AdminLayout";
-import { ADMIN_PERMISSIONS } from "../../../constants/permissions";
-import useUsers from "../../../hooks/useUsers";
-import UsersToolbar from "../../../components/users/UsersToolbar";
-import UsersTable from "../../../components/users/UsersTable";
+import AdminRouteGuard from "../../../components/shared/AdminRouteGuard";
+import { ConfirmActionModal } from "../../../components/users";
 import UsersMobileCards from "../../../components/users/UsersMobileCards";
 import UsersPagination from "../../../components/users/UsersPagination";
-import { ConfirmActionModal } from "../../../components/users";
+import UsersTable from "../../../components/users/UsersTable";
+import UsersToolbar from "../../../components/users/UsersToolbar";
+import { ADMIN_PERMISSIONS } from "../../../constants/permissions";
+import useAuthorization from "../../../hooks/useAuthorization";
+import useUsers from "../../../hooks/useUsers";
 import { adminUsersService } from "../../../services/adminUsersService";
 import styles from "./users.module.css";
 
+const EMPTY_CONFIRMATION = {
+  isOpen: false,
+  title: "",
+  message: "",
+  confirmLabel: "",
+  isDanger: false,
+  requireReason: false,
+  onConfirm: null,
+};
+
 export default function UsersPage() {
   const router = useRouter();
-  const {
-    users,
-    totalUsers,
-    totalPages,
-    isLoading,
-    error,
-    page,
-    search,
-    filters,
-    sortBy,
-    sortOrder,
-    selectedIds,
-    setPage,
-    setSearch,
-    setFilter,
-    setSort,
-    toggleSelect,
-    toggleSelectAll,
-    clearSelection,
-    retry,
-  } = useUsers();
-
-  const [confirmModal, setConfirmModal] = useState({
-    isOpen: false,
-    title: "",
-    message: "",
-    confirmLabel: "",
-    isDanger: false,
-    requireReason: false,
-    onConfirm: null,
-  });
+  const { can } = useAuthorization();
+  const canManage = can(ADMIN_PERMISSIONS.USERS_MANAGE);
+  const { users, totalUsers, totalPages, isLoading, error, page, search, filters, setPage, setSearch, setFilter, retry } = useUsers();
+  const [confirmModal, setConfirmModal] = useState(EMPTY_CONFIRMATION);
   const [actionLoading, setActionLoading] = useState(null);
+  const [mutationFeedback, setMutationFeedback] = useState(null);
 
-  const openConfirm = ({ title, message, confirmLabel, isDanger, requireReason, onConfirm }) => {
-    setConfirmModal({
-      isOpen: true,
-      title,
-      message,
-      confirmLabel,
-      isDanger: !!isDanger,
-      requireReason: !!requireReason,
-      onConfirm,
-    });
-  };
+  const closeConfirm = useCallback(() => {
+    if (!actionLoading) setConfirmModal(EMPTY_CONFIRMATION);
+  }, [actionLoading]);
 
-  const closeConfirm = () => {
-    setConfirmModal((prev) => ({ ...prev, isOpen: false }));
-  };
-
-  const performAction = useCallback(async (actionName, actionFn) => {
+  const performAction = useCallback(async (actionName, successMessage, actionFn) => {
+    if (!canManage) return;
     setActionLoading(actionName);
+    setMutationFeedback(null);
     try {
       await actionFn();
-      retry();
-    } catch (err) {
-      alert(err.message || `Action ${actionName} failed`);
+      setMutationFeedback({ type: "success", message: successMessage });
+      setConfirmModal(EMPTY_CONFIRMATION);
+      await retry();
+    } catch (actionError) {
+      setMutationFeedback({ type: "error", message: actionError.message || "The user action failed. Please try again." });
     } finally {
       setActionLoading(null);
-      closeConfirm();
     }
-  }, [retry]);
+  }, [canManage, retry]);
 
-  const handleUserClick = useCallback(
-    (user) => {
-      if (user.action) {
-        if (user.action === "block") {
-          openConfirm({
-            title: "Block user",
-            message: `Block ${user.name || "this user"}? They will lose access to all Sentinelr services.`,
-            confirmLabel: "Block user",
-            isDanger: true,
-            requireReason: true,
-            onConfirm: ({ reason }) => performAction("blockUser", () => adminUsersService.blockUser(user.id, reason)),
-          });
-        } else if (user.action === "unblock") {
-          openConfirm({
-            title: "Unblock user",
-            message: `Restore access for ${user.name || "this user"}?`,
-            confirmLabel: "Unblock user",
-            requireReason: true,
-            onConfirm: ({ reason }) => performAction("unblockUser", () => adminUsersService.unblockUser(user.id, reason)),
-          });
-        } else if (user.action === "verify") {
-          openConfirm({
-            title: "Verify account",
-            message: `Mark ${user.name || "this account"} as verified?`,
-            confirmLabel: "Verify account",
-            onConfirm: () => performAction("verifyUser", () => adminUsersService.verifyUser(user.id)),
-          });
-        }
-      } else {
-        router.push(`/dashboard/users/${user.id}`);
-      }
-    },
-    [router, performAction],
-  );
+  const handleUserAction = useCallback((action, user) => {
+    if (!canManage) return;
+    const name = user.name || "this user";
+    if (action === "block") {
+      setConfirmModal({ isOpen: true, title: "Block user", message: `Block ${name}? They will lose access to Sentinelr services.`, confirmLabel: "Block user", isDanger: true, requireReason: true, onConfirm: ({ reason }) => performAction("block", `${name} was blocked.`, () => adminUsersService.blockUser(user.id, reason)) });
+    } else if (action === "unblock") {
+      setConfirmModal({ isOpen: true, title: "Unblock user", message: `Restore access for ${name}?`, confirmLabel: "Unblock user", isDanger: false, requireReason: true, onConfirm: ({ reason }) => performAction("unblock", `${name} was unblocked.`, () => adminUsersService.unblockUser(user.id, reason)) });
+    } else if (action === "verify") {
+      setConfirmModal({ isOpen: true, title: "Verify account", message: `Mark ${name} as verified?`, confirmLabel: "Verify account", isDanger: false, requireReason: false, onConfirm: () => performAction("verify", `${name} was verified.`, () => adminUsersService.verifyUser(user.id)) });
+    }
+  }, [canManage, performAction]);
 
-  const handleExport = useCallback(() => {
-    router.push({
-      pathname: "/dashboard/users",
-      query: { ...router.query, export: "selected" },
-    });
-  }, [router]);
-
-  const selectedCount = selectedIds.size;
+  const handleViewUser = useCallback((user) => router.push(`/dashboard/users/${user.id}`), [router]);
 
   return (
     <AdminRouteGuard permissions={[ADMIN_PERMISSIONS.USERS_VIEW]}>
       <AdminLayout>
-        <div className={styles.page}>
-          <div className={styles.pageHeader}>
-            <div>
-              <h1 className={styles.title}>Users &amp; Families</h1>
-              <p className={styles.subtitle}>
-                Manage accounts, verify users, and monitor platform activity
-              </p>
-            </div>
-          </div>
+        <main className={styles.page}>
+          <header className={styles.pageHeader}>
+            <div><h1 className={styles.title}>Users &amp; Families</h1><p className={styles.subtitle}>Review accounts, access status, and recent activity.</p></div>
+          </header>
 
-          <UsersToolbar
-            search={search}
-            onSearchChange={setSearch}
-            filters={filters}
-            onFilterChange={setFilter}
-            selectedCount={selectedCount}
-            onExport={handleExport}
-            totalUsers={totalUsers}
-          />
+          {mutationFeedback ? <div className={mutationFeedback.type === "success" ? styles.successFeedback : styles.errorFeedback} role="status">{mutationFeedback.message}</div> : null}
 
-          <div className={styles.tableSection}>
-            <UsersTable
-              users={users}
-              isLoading={isLoading}
-              error={error}
-              selectedIds={selectedIds}
-              onToggleSelect={toggleSelect}
-              onToggleSelectAll={toggleSelectAll}
-              onSort={setSort}
-              sortBy={sortBy}
-              sortOrder={sortOrder}
-              onUserClick={handleUserClick}
-            />
+          <UsersToolbar search={search} onSearchChange={setSearch} filters={filters} onFilterChange={setFilter} totalUsers={totalUsers} />
+          <section className={styles.tableSection} aria-label="Users">
+            <UsersTable users={users} isLoading={isLoading} error={error} onRetry={retry} onViewUser={handleViewUser} onUserAction={handleUserAction} canManage={canManage} />
+            <UsersMobileCards users={users} isLoading={isLoading} error={error} onRetry={retry} onViewUser={handleViewUser} />
+          </section>
+          <UsersPagination page={page} totalPages={totalPages} onPageChange={setPage} />
 
-            <UsersMobileCards
-              users={users}
-              isLoading={isLoading}
-              error={error}
-              selectedIds={selectedIds}
-              onToggleSelect={toggleSelect}
-              onUserClick={handleUserClick}
-            />
-          </div>
-
-          <UsersPagination
-            page={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
-
-          <ConfirmActionModal
-            isOpen={confirmModal.isOpen}
-            title={confirmModal.title}
-            message={confirmModal.message}
-            confirmLabel={confirmModal.confirmLabel}
-            isDanger={confirmModal.isDanger}
-            requireReason={confirmModal.requireReason}
-            onConfirm={confirmModal.onConfirm}
-            onCancel={closeConfirm}
-            isLoading={!!actionLoading}
-          />
-        </div>
+          {canManage ? <ConfirmActionModal {...confirmModal} onCancel={closeConfirm} isLoading={Boolean(actionLoading)} /> : null}
+        </main>
       </AdminLayout>
     </AdminRouteGuard>
   );

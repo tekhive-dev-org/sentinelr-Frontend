@@ -5,11 +5,11 @@ import {
 } from "../constants/permissions";
 
 const ADMIN_ROLE_VALUES = new Set(Object.values(ADMIN_ROLES));
-const ADMIN_PERMISSION_VALUES = new Set(Object.values(ADMIN_PERMISSIONS));
 
 export function normalizeRole(role) {
   if (typeof role !== "string") return "";
-  return role.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const normalized = role.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return normalized === "superadmin" ? ADMIN_ROLES.SUPER_ADMIN : normalized;
 }
 
 function normalizePermission(permission) {
@@ -24,7 +24,7 @@ export function getUserRoles(user) {
   const roleSource = user?.roles || user?.adminProfile?.roles;
   const source = Array.isArray(roleSource)
     ? roleSource
-    : [user?.role || user?.adminProfile?.role];
+    : [roleSource || user?.role || user?.adminProfile?.role];
   return [...new Set(source.map((role) => normalizeRole(role?.name || role)).filter(Boolean))];
 }
 
@@ -48,11 +48,7 @@ export function getEffectivePermissions(user) {
 }
 
 export function hasAdminClaim(user) {
-  const hasAdminRole = getUserRoles(user).some((role) => ADMIN_ROLE_VALUES.has(role));
-  const hasAdminPermission = getExplicitPermissions(user).some(
-    (permission) => permission === "*" || ADMIN_PERMISSION_VALUES.has(permission),
-  );
-  return hasAdminRole || hasAdminPermission;
+  return getUserRoles(user).some(role => ADMIN_ROLE_VALUES.has(role));
 }
 
 export function hasPermission(user, requiredPermission) {

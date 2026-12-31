@@ -1,204 +1,23 @@
-import { useCallback } from 'react';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
-import ReplayIcon from '@mui/icons-material/Replay';
-import SearchOffIcon from '@mui/icons-material/SearchOff';
-import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
-import { formatDateTime } from '../../utils/auditAdapters';
-import styles from './AuditTable.module.css';
-
-const ACTION_CATEGORY_MAP = {
-  user: 'actionUser',
-  device: 'actionDevice',
-  alert: 'actionAlert',
-  subscription: 'actionSubscription',
-  content: 'actionContent',
-  role: 'actionRole',
-  admin: 'actionAdmin',
-};
-
-const OUTCOME_STYLE_MAP = {
-  success: 'outcomeSuccess',
-  failure: 'outcomeFailed',
-  denied: 'outcomeDenied',
-};
-
-const OUTCOME_LABEL_MAP = {
-  success: 'Success',
-  failure: 'Failed',
-  denied: 'Denied',
-};
-
-const COLUMNS = [
-  'Timestamp',
-  'Actor',
-  'Action',
-  'Resource',
-  'Outcome',
-  'Summary',
-  'Details',
-];
-
-function getActionCategoryClass(action) {
-  if (!action) return 'actionOther';
-  const prefix = action.split('.')[0];
-  return ACTION_CATEGORY_MAP[prefix] || 'actionOther';
-}
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import ReplayIcon from "@mui/icons-material/Replay";
+import SearchOffIcon from "@mui/icons-material/SearchOff";
+import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
+import { formatDateTime } from "../../utils/auditAdapters";
+import styles from "./AuditTable.module.css";
 
 function SkeletonRow() {
-  return (
-    <tr className={styles.row}>
-      <td className={styles.cell}>
-        <div className={styles.skeleton} style={{ width: 140, height: 14 }} />
-      </td>
-      <td className={styles.cell}>
-        <div className={styles.skeleton} style={{ width: 90, height: 14 }} />
-      </td>
-      <td className={styles.cell}>
-        <div className={styles.skeleton} style={{ width: 80, height: 22, borderRadius: 999 }} />
-      </td>
-      <td className={styles.cell}>
-        <div className={styles.skeleton} style={{ width: 70, height: 14 }} />
-      </td>
-      <td className={styles.cell}>
-        <div className={styles.skeleton} style={{ width: 64, height: 22, borderRadius: 999 }} />
-      </td>
-      <td className={styles.cell}>
-        <div className={styles.skeleton} style={{ width: 180, height: 14 }} />
-      </td>
-      <td className={styles.cell}>
-        <div className={styles.skeleton} style={{ width: 28, height: 28 }} />
-      </td>
-    </tr>
-  );
+  return <tr className={styles.row}>{Array.from({ length: 6 }).map((_, index) => <td key={index} className={styles.cell}><div className={styles.skeletonLine} /></td>)}</tr>;
 }
 
-export default function AuditTable({ entries, isLoading, error, onEntryClick }) {
-  const handleRowClick = useCallback(
-    (entry) => {
-      if (onEntryClick) onEntryClick(entry);
-    },
-    [onEntryClick],
-  );
-
+export default function AuditTable({ entries, isLoading, error, onRetry, onEntryClick }) {
   return (
     <div className={styles.wrapper}>
-      {error && (
-        <div className={styles.errorBanner} role="alert">
-          <ErrorOutlineIcon className={styles.errorIcon} />
-          <span className={styles.errorText}>{error}</span>
-          <button
-            type="button"
-            className={styles.retryBtn}
-            onClick={() => window.location.reload()}
-          >
-            <ReplayIcon className={styles.retryIcon} />
-            Retry
-          </button>
-        </div>
-      )}
-
-      <div className={styles.tableWrap}>
-        <table className={styles.table}>
-          <thead>
-            <tr className={styles.headerRow}>
-              {COLUMNS.map((col) => (
-                <th key={col} className={styles.headerCell}>
-                  {col === 'Details' ? (
-                    <span className={styles.srOnly}>Details</span>
-                  ) : (
-                    col
-                  )}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading &&
-              Array.from({ length: 10 }).map((_, i) => (
-                <SkeletonRow key={`skel-${i}`} />
-              ))}
-
-            {!isLoading && !error && entries.length === 0 && (
-              <tr>
-                <td colSpan={COLUMNS.length} className={styles.emptyCell}>
-                  <div className={styles.emptyState}>
-                    <SearchOffIcon className={styles.emptyIcon} />
-                    <p className={styles.emptyTitle}>No audit entries match your filters</p>
-                    <p className={styles.emptyDesc}>
-                      Try adjusting your search criteria or clearing the filters above.
-                    </p>
-                  </div>
-                </td>
-              </tr>
-            )}
-
-            {!isLoading &&
-              !error &&
-              entries.map((entry) => {
-                const actionClass = getActionCategoryClass(entry.action);
-                const outcomeKey = entry.outcome || 'success';
-                const outcomeClass = OUTCOME_STYLE_MAP[outcomeKey] || 'outcomeSuccess';
-
-                return (
-                  <tr
-                    key={entry.id}
-                    className={styles.row}
-                    onClick={() => handleRowClick(entry)}
-                    role="row"
-                  >
-                    <td className={styles.cell}>
-                      <span className={styles.mutedText}>
-                        {formatDateTime(entry.timestamp)}
-                      </span>
-                    </td>
-                    <td className={styles.cell}>
-                      <span className={styles.secondaryText}>
-                        {entry.actor || '—'}
-                      </span>
-                    </td>
-                    <td className={styles.cell}>
-                      <span
-                        className={`${styles.actionPill} ${styles[actionClass]}`}
-                      >
-                        {entry.actionLabel || entry.action || '—'}
-                      </span>
-                    </td>
-                    <td className={styles.cell}>
-                      <span className={styles.secondaryText}>
-                        {entry.resource || '—'}
-                      </span>
-                    </td>
-                    <td className={styles.cell}>
-                      <span
-                        className={`${styles.outcomePill} ${styles[outcomeClass]}`}
-                      >
-                        {OUTCOME_LABEL_MAP[outcomeKey] || outcomeKey}
-                      </span>
-                    </td>
-                    <td className={styles.cell}>
-                      <span className={styles.secondaryText}>
-                        {entry.summary || '—'}
-                      </span>
-                    </td>
-                    <td className={styles.cell}>
-                      <button
-                        type="button"
-                        className={styles.detailsBtn}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRowClick(entry);
-                        }}
-                        aria-label={`View details for ${entry.actionLabel || entry.action}`}
-                      >
-                        <ArrowForwardIosIcon className={styles.detailsIcon} />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-          </tbody>
-        </table>
-      </div>
+      {error ? <div className={styles.errorBanner} role="alert"><ErrorOutlineIcon className={styles.errorIcon} /><span className={styles.errorText}>{error}</span><button type="button" className={styles.retryBtn} onClick={onRetry}><ReplayIcon className={styles.retryIcon} />Retry log</button></div> : null}
+      <div className={styles.tableWrap}><table className={styles.table}><thead><tr className={styles.headerRow}><th className={styles.headerCell}>Time</th><th className={styles.headerCell}>Admin</th><th className={styles.headerCell}>Action</th><th className={styles.headerCell}>Target</th><th className={styles.headerCell}>Summary</th><th className={styles.headerCell}><span className={styles.srOnly}>Details</span></th></tr></thead><tbody>
+        {isLoading && !entries.length ? Array.from({ length: 8 }).map((_, index) => <SkeletonRow key={index} />) : null}
+        {!isLoading && !error && !entries.length ? <tr><td colSpan={6} className={styles.emptyCell}><div className={styles.emptyState}><SearchOffIcon className={styles.emptyIcon} /><p className={styles.emptyTitle}>No audit records found</p><p className={styles.emptyDesc}>Adjust the admin, action, or date filters.</p></div></td></tr> : null}
+        {entries.map((entry) => <tr key={entry.id} className={styles.row}><td className={styles.cell}><time className={styles.mutedText} dateTime={entry.timestamp || undefined}>{formatDateTime(entry.timestamp)}</time></td><td className={styles.cell}><span className={styles.primaryText}>{entry.actor || "Unknown admin"}</span>{entry.actorId ? <span className={styles.mutedText}>{entry.actorId}</span> : null}</td><td className={styles.cell}><span className={styles.actionPill}>{entry.actionLabel}</span></td><td className={styles.cell}><span className={styles.secondaryText}>{entry.resource || "—"}{entry.resourceId ? ` · ${entry.resourceId}` : ""}</span>{entry.outcome ? <span className={styles.mutedText}>{entry.outcomeLabel}</span> : null}</td><td className={styles.cell}><span className={styles.summary}>{entry.summary || "—"}</span></td><td className={styles.cell}><button type="button" className={styles.detailsBtn} onClick={() => onEntryClick(entry)} aria-label={`View details for ${entry.actionLabel}`}><ArrowForwardIosIcon className={styles.detailsIcon} /></button></td></tr>)}
+      </tbody></table></div>
     </div>
   );
 }

@@ -34,7 +34,8 @@
   @apply bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200;
 }
 
-.pillLow {
+.pillLow,
+.pillUnknown {
   @apply bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200;
 }
 
@@ -76,6 +77,10 @@
 
 .statusFalseAlarm {
   @apply bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200;
+}
+
+.statusUnknown {
+  @apply bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200;
 }
 
 .falseAlarmBanner {

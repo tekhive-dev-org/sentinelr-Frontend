@@ -1,119 +1,83 @@
-import { useState, useRef, useEffect } from "react";
-import PersonOutlinedIcon from "@mui/icons-material/PersonOutlined";
-import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
+import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { useAdminAuth } from "../../context/AuthContext";
 import styles from "./AdminProfileMenu.module.css";
 
 function getInitials(name) {
-  if (!name) return "?";
+  if (!name) return "A";
   const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0][0].toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return `${parts[0]?.[0] || ""}${parts.length > 1 ? parts.at(-1)?.[0] || "" : ""}`.toUpperCase();
 }
 
 export default function AdminProfileMenu() {
   const { adminUser, logout } = useAdminAuth();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
 
-  const toggle = () => setIsOpen((prev) => !prev);
-  const close = () => setIsOpen(false);
-
-  // Close on click outside
   useEffect(() => {
-    if (!isOpen) return;
-
-    function handleClickOutside(event) {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
-        close();
-      }
-    }
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isOpen]);
-
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-
-    function handleKeyDown(event) {
+    if (!isOpen) return undefined;
+    const handlePointer = (event) => {
+      if (!containerRef.current?.contains(event.target)) setIsOpen(false);
+    };
+    const handleKey = (event) => {
       if (event.key === "Escape") {
-        close();
+        setIsOpen(false);
+        triggerRef.current?.focus();
       }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    };
+    document.addEventListener("mousedown", handlePointer);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handlePointer);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [isOpen]);
 
-  const displayName = adminUser?.name || adminUser?.email || "Admin";
+  const displayName = adminUser?.name || adminUser?.userName || "Admin";
   const displayEmail = adminUser?.email || "";
-  const initials = getInitials(adminUser?.name);
 
   return (
     <div className={styles.container} ref={containerRef}>
       <button
+        ref={triggerRef}
         type="button"
         className={styles.trigger}
-        onClick={toggle}
-        aria-haspopup="true"
+        onClick={() => setIsOpen((current) => !current)}
+        aria-haspopup="dialog"
         aria-expanded={isOpen}
+        aria-controls="admin-account-popover"
       >
-        <span className={styles.avatar} aria-hidden="true">
-          {initials}
-        </span>
+        <span className={styles.avatar} aria-hidden="true">{getInitials(displayName)}</span>
         <span className={styles.userInfo}>
           <span className={styles.userName}>{displayName}</span>
-          {displayEmail && (
-            <span className={styles.userEmail}>{displayEmail}</span>
-          )}
+          {displayEmail ? <span className={styles.userEmail}>{displayEmail}</span> : null}
         </span>
-        <span
-          className={`${styles.chevron} ${isOpen ? styles.chevronOpen : ""}`}
-          aria-hidden="true"
-        />
+        <span className={`${styles.chevron} ${isOpen ? styles.chevronOpen : ""}`} aria-hidden="true" />
       </button>
 
-      {isOpen && (
-        <div className={styles.dropdown} role="menu">
-          <button
-            type="button"
-            className={styles.menuItem}
-            role="menuitem"
-            onClick={close}
-          >
-            <PersonOutlinedIcon className={styles.menuIcon} />
-            Profile
-          </button>
-
-          <button
-            type="button"
-            className={styles.menuItem}
-            role="menuitem"
-            onClick={close}
-          >
+      {isOpen ? (
+        <div id="admin-account-popover" className={styles.dropdown} aria-label="Account options">
+          <Link href="/dashboard/settings" className={styles.menuItem} onClick={() => setIsOpen(false)}>
             <SettingsOutlinedIcon className={styles.menuIcon} />
-            Settings
-          </button>
-
-          <div className={styles.divider} role="separator" />
-
+            Maintenance
+          </Link>
+          <div className={styles.divider} />
           <button
             type="button"
             className={`${styles.menuItem} ${styles.logoutItem}`}
-            role="menuitem"
             onClick={() => {
-              close();
+              setIsOpen(false);
               logout();
             }}
           >
             <LogoutOutlinedIcon className={styles.menuIcon} />
-            Logout
+            Sign out
           </button>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

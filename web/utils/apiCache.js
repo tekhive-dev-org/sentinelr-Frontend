@@ -12,6 +12,7 @@ const STALE_TTL_MS = 120_000; // 2 minutes — use stale cache when 429
 
 // In-memory store for deduplicating in-flight requests
 const inFlight = new Map();
+let cacheGeneration = 0;
 
 function buildKey(endpoint, options = {}) {
   const body = options.body ? `|${options.body}` : "";
@@ -74,17 +75,21 @@ function clearExpiredCache() {
  */
 export async function cachedFetch(endpoint, options, fetchFn) {
   const key = buildKey(endpoint, options);
+  const requestGeneration = cacheGeneration;
 
   // 1. Dedup: if same request is already in flight, return the existing promise
   if (inFlight.has(key)) {
     return inFlight.get(key);
   }
 
-  const promise = (async () => {
+  let promise;
+  promise = (async () => {
     try {
       const data = await fetchFn();
-      // Cache successful response
-      setCache(key, data);
+      // Do not restore data from a request that a later mutation invalidated.
+      if (requestGeneration === cacheGeneration) {
+        setCache(key, data);
+      }
       return data;
     } catch (err) {
       // On failure (including 429 after retries), try cache
@@ -95,10 +100,32 @@ export async function cachedFetch(endpoint, options, fetchFn) {
       }
       throw err;
     } finally {
-      inFlight.delete(key);
+      if (inFlight.get(key) === promise) {
+        inFlight.delete(key);
+      }
     }
   })();
 
   inFlight.set(key, promise);
   return promise;
+}
+
+/**
+ * Clear cached API reads after a successful mutation.
+ * A generation guard prevents older in-flight GETs from repopulating stale data.
+ */
+export function invalidateApiCache() {
+  cacheGeneration += 1;
+  inFlight.clear();
+
+  try {
+    const keysToRemove = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(CACHE_PREFIX)) keysToRemove.push(key);
+    }
+    keysToRemove.forEach(key => localStorage.removeItem(key));
+  } catch {
+    // localStorage can be unavailable in SSR or privacy-restricted contexts.
+  }
 }

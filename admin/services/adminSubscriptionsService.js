@@ -1,103 +1,92 @@
-import { API_BASE_URL } from "../config/api";
-import { ApiError, createApiError, handleAuthorizationResponse } from "../utils/apiErrors";
+import {
+  adminApiRequest,
+  buildQuery,
+  encodePathSegment,
+} from "./adminApiClient";
 
-function getAuthToken() {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("token");
-}
-
-async function apiRequest(endpoint, options = {}) {
-  const token = getAuthToken();
-  if (!token) throw new ApiError("Your session has expired.", { status: 401 });
-  const config = { headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "x-access-token": token, ...(options.headers || {}) }, ...options };
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
-  if (!response.ok) { handleAuthorizationResponse(response, { endpoint }); const data = await response.json().catch(() => ({})); throw createApiError(response, data, `Request to ${endpoint} failed`); }
-  return response.json();
+function subscriptionPath(subscriptionId, action = "") {
+  const base = `/admin/subscriptions/${encodePathSegment(subscriptionId, "Subscription ID")}`;
+  return action ? `${base}/${action}` : base;
 }
 
 export const adminSubscriptionsService = {
-
-  async getSubscriptions(params = {}) {
-    const q = new URLSearchParams();
-    if (params.page) q.set("page", params.page);
-    if (params.limit) q.set("limit", params.limit);
-    if (params.search) q.set("search", params.search);
-    if (params.status) q.set("status", params.status);
-    if (params.plan) q.set("plan", params.plan);
-    if (params.billingPeriod) q.set("billingPeriod", params.billingPeriod);
-    if (params.renewalBefore) q.set("renewalBefore", params.renewalBefore);
-    if (params.renewalAfter) q.set("renewalAfter", params.renewalAfter);
-    if (params.provider) q.set("provider", params.provider);
-    if (params.sortBy) q.set("sortBy", params.sortBy);
-    if (params.sortOrder) q.set("sortOrder", params.sortOrder);
-    return apiRequest(`/admin/subscriptions${q.toString() ? `?${q}` : ""}`);
+  getSubscriptions(params = {}) {
+    const query = buildQuery(
+      { ...params, planId: params.planId || params.plan },
+      ["page", "limit", "status", "planId"],
+    );
+    return adminApiRequest(`/admin/subscriptions${query}`);
   },
 
-  async getSubscriptionStats() {
-    return apiRequest("/admin/subscriptions/stats");
+  getSubscriptionStats() {
+    return adminApiRequest("/admin/subscriptions/stats");
   },
 
-  async getSubscriptionDetail(subscriptionId) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}`);
+  getSubscriptionDetail(subscriptionId) {
+    return adminApiRequest(subscriptionPath(subscriptionId));
   },
 
-  async getSubscriberDetail(userId) {
-    return apiRequest(`/admin/subscriptions/user/${userId}`);
-  },
-
-  async changePlan(subscriptionId, { newPlanId, reason }) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}/change-plan`, {
-      method: "PATCH", body: JSON.stringify({ planId: newPlanId, reason }),
+  changePlan(subscriptionId, settings = {}) {
+    return adminApiRequest(subscriptionPath(subscriptionId, "plan"), {
+      method: "PATCH",
+      body: JSON.stringify({
+        planId: settings.planId || settings.newPlanId,
+        billingCycle: settings.billingCycle,
+      }),
     });
   },
 
-  async grantTrial(subscriptionId, { durationDays, reason }) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}/grant-trial`, {
-      method: "PATCH", body: JSON.stringify({ durationDays, reason }),
+  grantTrial(subscriptionId, settings = {}) {
+    return adminApiRequest(subscriptionPath(subscriptionId, "trial"), {
+      method: "PATCH",
+      body: JSON.stringify({ days: Number(settings.days ?? settings.durationDays ?? 14) }),
     });
   },
 
-  async extendTrial(subscriptionId, { additionalDays, reason }) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}/extend-trial`, {
-      method: "PATCH", body: JSON.stringify({ additionalDays, reason }),
+  extendTrial(subscriptionId, settings = {}) {
+    return this.grantTrial(subscriptionId, {
+      days: settings.days ?? settings.additionalDays ?? 7,
     });
   },
 
-  async cancelAtPeriodEnd(subscriptionId, reason) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}/cancel`, {
-      method: "PATCH", body: JSON.stringify({ immediate: false, reason }),
+  cancelSubscription(subscriptionId, reason) {
+    return adminApiRequest(subscriptionPath(subscriptionId, "cancel"), {
+      method: "PATCH",
+      body: JSON.stringify({ reason: String(reason || "") }),
     });
   },
 
-  async cancelImmediately(subscriptionId, reason) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}/cancel`, {
-      method: "PATCH", body: JSON.stringify({ immediate: true, reason }),
+
+  reactivate(subscriptionId, settings = {}) {
+    const days = typeof settings === "number" ? settings : settings.days;
+    return adminApiRequest(subscriptionPath(subscriptionId, "reactivate"), {
+      method: "PATCH",
+      body: JSON.stringify({ days: Number(days ?? 30) }),
     });
   },
 
-  async reactivate(subscriptionId, reason) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}/reactivate`, {
-      method: "PATCH", body: JSON.stringify({ reason }),
+  updateEntitlement(subscriptionId, settings = {}) {
+    return adminApiRequest(subscriptionPath(subscriptionId, "entitlement"), {
+      method: "PATCH",
+      body: JSON.stringify({
+        days: Number(settings.days ?? 30),
+        reason: String(settings.reason || ""),
+      }),
     });
   },
 
-  async applyManualEntitlement(subscriptionId, { entitlement, reason, expiryDate }) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}/manual-entitlement`, {
-      method: "PATCH", body: JSON.stringify({ entitlement, reason, expiryDate }),
+
+  recordOfflinePayment(subscriptionId, settings = {}) {
+    return adminApiRequest(subscriptionPath(subscriptionId, "offline-payment"), {
+      method: "POST",
+      body: JSON.stringify({
+        userId: settings.userId,
+        planId: settings.planId,
+        billingCycle: settings.billingCycle,
+        amount: Number(settings.amount),
+        paymentReference: settings.paymentReference || settings.providerReference || settings.ref,
+        notes: settings.notes || settings.reason || "",
+      }),
     });
-  },
-
-  async recordOfflinePayment(subscriptionId, { amount, currency, providerReference, reason, paymentDate }) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}/offline-payment`, {
-      method: "POST", body: JSON.stringify({ amount, currency, providerReference, reason, paymentDate }),
-    });
-  },
-
-  async downloadInvoice(subscriptionId, invoiceId) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}/invoices/${invoiceId}/download`);
-  },
-
-  async resendInvoice(subscriptionId, invoiceId) {
-    return apiRequest(`/admin/subscriptions/${subscriptionId}/invoices/${invoiceId}/resend`, { method: "POST" });
   },
 };

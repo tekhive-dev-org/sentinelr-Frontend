@@ -1,68 +1,96 @@
-export function normalizeAuditEntry(raw) {
-  if (!raw) return null;
-  return {
-    id: raw.id, correlationId: raw.correlationId || raw.requestId || null,
-    timestamp: raw.timestamp || raw.createdAt,
-    timestampFormatted: formatDateTime(raw.timestamp || raw.createdAt),
-    actor: raw.actorName || raw.actor?.userName || raw.adminName || "System",
-    actorId: raw.actorId || raw.adminId || null,
-    action: raw.action || "Unknown",
-    actionLabel: getActionLabel(raw.action),
-    resource: raw.resource || raw.resourceType || "-",
-    resourceId: raw.resourceId || null,
-    resourceLink: getResourceLink(raw.resource || raw.resourceType, raw.resourceId),
-    outcome: raw.outcome || "success",
-    outcomeLabel: raw.outcome === "failure" ? "Failed" : raw.outcome === "denied" ? "Denied" : "Success",
-    reason: raw.reason || null,
-    summary: buildSummary(raw),
-    before: raw.before || null,
-    after: raw.after || null,
-    ipAddress: raw.ipAddress ? maskIP(raw.ipAddress) : null,
-    deviceInfo: raw.deviceInfo || raw.userAgent || null,
-    raw,
-  };
+function normalizeText(value) {
+  if (value == null) return "";
+  return String(value).trim();
+}
+
+function normalizeEnum(value) {
+  return normalizeText(value).toLowerCase().replace(/[\s-]+/g, "_");
 }
 
 function getActionLabel(action) {
-  const labels = {
-    "user.block": "Block User", "user.unblock": "Unblock User", "user.verify": "Verify Account",
-    "user.suspend": "Suspend User", "user.restore": "Restore User", "user.delete": "Delete Account",
-    "device.revoke": "Revoke Device", "device.unpair": "Unpair Device",
-    "alert.acknowledge": "Acknowledge Alert", "alert.resolve": "Resolve Alert", "alert.escalate": "Escalate Alert",
-    "alert.reopen": "Reopen Alert", "alert.assign": "Assign Alert",
-    "subscription.change": "Change Plan", "subscription.cancel": "Cancel Subscription",
-    "subscription.reactivate": "Reactivate Subscription",
-    "content.publish": "Publish Content", "content.archive": "Archive Content",
-    "role.assign": "Assign Role", "role.revoke": "Revoke Role",
-    "admin.invite": "Invite Admin", "admin.deactivate": "Deactivate Admin",
-    "setting.update": "Update Setting", "export.request": "Export Data",
-    "login": "Login", "logout": "Logout", "session.revoke": "Revoke Sessions",
-  };
-  return labels[action] || action;
+  if (!action) return "Unknown action";
+  return action
+    .split(".")
+    .map((part) => part.replace(/_/g, " "))
+    .join(" · ")
+    .replace(/(^|\s)\S/g, (character) => character.toUpperCase());
 }
 
 function getResourceLink(resource, id) {
   if (!id) return null;
-  const map = { user: `/dashboard/users/${id}`, device: `/dashboard/devices/${id}`,
-    alert: `/dashboard/alerts/${id}`, subscription: `/dashboard/subscriptions/${id}`,
-    content: `/dashboard/content/${id}`, admin: `/dashboard/team/${id}`, setting: null };
+  const map = {
+    user: `/dashboard/users/${id}`,
+    device: `/dashboard/devices/${id}`,
+    alert: `/dashboard/alerts/${id}`,
+    subscription: `/dashboard/subscriptions/${id}`,
+  };
   return map[resource] || null;
 }
 
 function buildSummary(raw) {
-  if (raw.summary) return raw.summary;
+  if (raw.summary) return String(raw.summary);
   const parts = [];
   if (raw.action) parts.push(getActionLabel(raw.action));
   if (raw.resourceId) parts.push(`#${raw.resourceId}`);
   if (raw.reason) parts.push(`— ${raw.reason}`);
-  return parts.join(" ") || "No details available";
+  return parts.join(" ");
 }
 
-function maskIP(ip) { if (!ip) return null; const p = ip.split("."); return p.length === 4 ? `${p[0]}.${p[1]}.*.*` : ip; }
-export function formatDateTime(v) { if (!v) return "-"; const d = new Date(v); return Number.isNaN(d.getTime()) ? "-" : d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+function maskIpAddress(ipAddress) {
+  if (!ipAddress) return null;
+  const parts = String(ipAddress).split(".");
+  return parts.length === 4 ? `${parts[0]}.${parts[1]}.*.*` : String(ipAddress);
+}
 
-export const AUDIT_ACTIONS = ["user.block", "user.unblock", "user.verify", "user.suspend", "user.restore", "user.delete", "device.revoke", "device.unpair", "alert.acknowledge", "alert.resolve", "alert.escalate", "alert.reopen", "alert.assign", "subscription.change", "subscription.cancel", "subscription.reactivate", "content.publish", "content.archive", "role.assign", "role.revoke", "admin.invite", "admin.deactivate", "setting.update", "export.request", "login", "logout", "session.revoke"];
+export function normalizeAuditEntry(raw) {
+  if (!raw) return null;
+  const action = normalizeText(raw.action);
+  const resource = normalizeEnum(raw.resource ?? raw.resourceType);
+  const outcome = normalizeEnum(raw.outcome);
 
-export const AUDIT_RESOURCES = ["user", "device", "alert", "subscription", "content", "role", "admin", "setting", "export"];
+  return {
+    ...raw,
+    id: raw.id ?? null,
+    correlationId: raw.correlationId ?? raw.requestId ?? null,
+    timestamp: raw.timestamp ?? raw.createdAt ?? null,
+    actor: raw.actorName ?? raw.actor?.userName ?? raw.adminName ?? null,
+    actorId: raw.actorId ?? raw.adminId ?? null,
+    action,
+    actionLabel: getActionLabel(action),
+    resource,
+    resourceId: raw.resourceId ?? null,
+    resourceLink: getResourceLink(resource, raw.resourceId),
+    outcome,
+    outcomeLabel: outcome ? outcome.replace(/_/g, " ") : "Unknown",
+    reason: raw.reason ?? null,
+    summary: buildSummary(raw),
+    before: raw.before ?? null,
+    after: raw.after ?? null,
+    ipAddress: raw.ipAddress ? maskIpAddress(raw.ipAddress) : null,
+    deviceInfo: raw.deviceInfo ?? raw.userAgent ?? null,
+    raw,
+  };
+}
 
-export const AUDIT_OUTCOMES = ["success", "failure", "denied"];
+export function formatDateTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+export const AUDIT_ACTIONS = [
+  "user.block", "user.unblock", "user.verify", "user.suspend", "user.restore", "user.delete",
+  "device.revoke", "device.unpair", "alert.acknowledge", "alert.resolve", "alert.escalate",
+  "alert.reopen", "alert.assign", "subscription.change", "subscription.cancel",
+  "subscription.reactivate", "content.publish", "content.archive", "role.assign", "role.revoke",
+  "admin.invite", "admin.deactivate", "setting.update", "export.request", "login", "logout",
+  "session.revoke",
+];

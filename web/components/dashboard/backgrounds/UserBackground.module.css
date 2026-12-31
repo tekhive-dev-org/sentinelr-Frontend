@@ -1,0 +1,7 @@
+.background {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(135deg, #fffbf0 0%, #fff5e1 100%);
+  pointer-events: none;
+}

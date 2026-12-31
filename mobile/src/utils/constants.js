@@ -12,7 +12,11 @@ export const ENDPOINTS = {
   REMOVE_DEVICE: "/device/:id", // DELETE — hides device from dashboard
   SOS_TRIGGER: "/alerts/sos/trigger", // POST — sends SOS emergency alert
   INTRUDER_REPORT: "/alerts/intruder/report", // POST — report intruder attempt
-  MY_PARENTAL_CONTROLS: "/parental-controls/device/my-controls",
+  MY_DEVICE_STATUS: "/parental-controls/device-status",
+  LEGACY_MY_PARENTAL_CONTROLS: "/parental-controls/device/my-controls",
+  DEVICE_STATUS: "/parental-controls/:userId/device-status/:deviceId",
+  INSTALLED_APPS: "/parental-controls/device/installed-apps",
+  PUSH_TOKEN: "/device/push-token",
   MY_PARENTAL_ACTIVITY: "/parental-controls/device/my-parental-activity",
 };
 
@@ -39,6 +43,8 @@ export const STORAGE_KEYS = {
   TRACKING_ENABLED: "@sentinelr/tracking_enabled",
   LAST_PING_LOCATION: "@sentinelr/last_ping_location",
   LAST_HEARTBEAT_STATUS: "@sentinelr/last_heartbeat_status",
+  INSTALLED_APPS_FINGERPRINT: "@sentinelr/installed_apps_fingerprint",
+  REGISTERED_PUSH_TOKEN: "@sentinelr/registered_push_token",
 };
 
 // Colors (matching Tailwind config)

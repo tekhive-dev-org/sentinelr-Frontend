@@ -1,9 +1,27 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { parentalControlService } from '../../../../../services/parentalControlService';
-import {
-  useParentalControlsSubscription,
-  useParentalControlActivitiesSubscription,
-} from '../../../../../context/RealtimeSubscriptionContext';
+import { useParentalControlsSubscription } from '../../../../../context/RealtimeSubscriptionContext';
+import { useAppBlocking } from './useAppBlocking';
+
+function normalizeDomain(value) {
+  const input = String(value || '').trim();
+  if (!input) return null;
+  try {
+    const parsed = new URL(
+      /^[a-z][a-z\d+.-]*:\/\//i.test(input) ? input : `https://${input}`
+    );
+    if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+    return parsed.hostname.toLowerCase().replace(/\.$/, '') || null;
+  } catch {
+    return null;
+  }
+}
+
+function getBlockedSites(response, fallback) {
+  const payload = response?.data || response || {};
+  const sites = payload.blockedSites ?? payload.blockedWebsites;
+  return Array.isArray(sites) ? sites.map(normalizeDomain).filter(Boolean) : fallback;
+}
 
 export function useParentalControlDashboard() {
   // State
@@ -11,23 +29,49 @@ export function useParentalControlDashboard() {
   const [selectedMember, setSelectedMember] = useState(null);
   const [selectedDevice, setSelectedDevice] = useState(null);
   const [controls, setControls] = useState(null);
-  const [activities, setActivities] = useState([]);
-  const [activityLimit, setActivityLimit] = useState(10);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
   // UI state
   const [showChildDropdown, setShowChildDropdown] = useState(false);
-  const [showBedtimeModal, setShowBedtimeModal] = useState(false);
   const [showAddSite, setShowAddSite] = useState(false);
   const [newSiteUrl, setNewSiteUrl] = useState('');
   const [siteSearch, setSiteSearch] = useState('');
-  const [bedtimeForm, setBedtimeForm] = useState({ startTime: '21:30', endTime: '07:00' });
+  const [isWebFilteringPending, setIsWebFilteringPending] = useState(false);
+  const [pendingSite, setPendingSite] = useState(null);
+  const appMutationPendingRef = useRef(false);
 
   function showToast(message, type = 'success') {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   }
+
+  const {
+    installedApps,
+    installedAppsLoading,
+    installedAppsError,
+    pendingAppPackages,
+    pendingCategories,
+    isAppBlockingPending,
+    fetchInstalledApps,
+    resetAppBlockingState,
+    handleToggleAppBlocking,
+    handleToggleCategory,
+    handleToggleApp,
+  } = useAppBlocking({
+    selectedMember,
+    selectedDevice,
+    controls,
+    setControls,
+    showToast,
+  });
+
+  useEffect(() => {
+    appMutationPendingRef.current =
+      pendingAppPackages.length > 0 ||
+      pendingCategories.length > 0 ||
+      isAppBlockingPending;
+  }, [isAppBlockingPending, pendingAppPackages, pendingCategories]);
 
   // Fetch Members
   const fetchMembers = useCallback(async () => {
@@ -45,6 +89,7 @@ export function useParentalControlDashboard() {
   // Fetch Controls
   const fetchControls = useCallback(async () => {
     if (!selectedMember || !selectedDevice) return;
+    const appMutationWasPending = appMutationPendingRef.current;
     try {
       setLoading(true);
       // Use device-status for the richest available data; fall back to getControls
@@ -53,21 +98,38 @@ export function useParentalControlDashboard() {
         .catch(() =>
           parentalControlService.getControls(selectedMember.userId, selectedDevice.deviceId)
         );
-      setControls(data.controls || null);
-
-      // Fetch activity
-      const actData = await parentalControlService
-        .getActivity(selectedMember.userId, selectedDevice.deviceId, activityLimit)
-        .catch(() => ({ activities: [] }));
-      setActivities(actData.activities || []);
+      const remoteControls = data.controls || null;
+      setControls(previousControls => {
+        const preserveLocalAppState =
+          appMutationWasPending || appMutationPendingRef.current;
+        if (!remoteControls || !preserveLocalAppState || !previousControls?.appBlocking) {
+          return remoteControls;
+        }
+        return {
+          ...remoteControls,
+          appBlocking: previousControls.appBlocking,
+        };
+      });
     } catch {
       showToast('Failed to load parental controls', 'error');
     } finally {
       setLoading(false);
     }
-  }, [selectedMember, selectedDevice, activityLimit]);
+  }, [selectedMember, selectedDevice]);
 
   useEffect(() => { fetchMembers(); }, [fetchMembers]);
+  useEffect(() => {
+    if (selectedDevice || members.length === 0) return;
+    const member = selectedMember?.devices?.length
+      ? selectedMember
+      : members.find(candidate => candidate.devices?.length > 0);
+    const device = member?.devices?.[0];
+    if (!member || !device) return;
+
+    resetAppBlockingState(member.userId, device.deviceId);
+    setSelectedMember(member);
+    setSelectedDevice(device);
+  }, [members, resetAppBlockingState, selectedDevice, selectedMember]);
   useEffect(() => { if (selectedMember && selectedDevice) fetchControls(); }, [fetchControls]);
 
   // ─── Real-time Subscriptions ────────────────────────────────────────────────
@@ -79,25 +141,24 @@ export function useParentalControlDashboard() {
     }
   }, [selectedMember, selectedDevice, fetchControls]);
 
-  // Re-fetch activity log whenever a new ParentalControlActivity is inserted
-  useParentalControlActivitiesSubscription(() => {
-    if (selectedMember && selectedDevice) {
-      fetchControls();
-    }
-  }, [selectedMember, selectedDevice, fetchControls]);
 
   // Handlers
   const handleSelectMember = (member) => {
+    resetAppBlockingState(member?.userId ?? null, null);
     setSelectedMember(member);
     setSelectedDevice(null);
     setControls(null);
-    setActivities([]);
     setShowChildDropdown(false);
   };
 
   const handleDeviceChange = (e) => {
     const dev = selectedMember?.devices?.find(d => d.deviceId === e.target.value);
+    resetAppBlockingState(
+      selectedMember?.userId ?? null,
+      dev?.deviceId ?? null
+    );
     setSelectedDevice(dev || null);
+    setControls(null);
   };
 
   const handleToggleMonitoring = async () => {
@@ -116,189 +177,113 @@ export function useParentalControlDashboard() {
     }
   };
 
-  const handleToggleCategory = async (category, currentEnabled) => {
-    if (!selectedMember) return;
-    try {
-      await parentalControlService.toggleCategoryBlock(
-        selectedMember.userId,
-        selectedDevice?.deviceId,
-        category,
-        !currentEnabled
-      );
-      setControls(prev => ({
-        ...prev,
-        appBlocking: {
-          ...prev.appBlocking,
-          categoryBlocked: prev.appBlocking.categoryBlocked.map(c =>
-            c.category === category ? { ...c, enabled: !currentEnabled } : c
-          ),
-        },
-      }));
-      showToast(`${category} blocking ${!currentEnabled ? 'enabled' : 'disabled'}`);
-    } catch {
-      showToast('Failed to update category', 'error');
-    }
-  };
 
-  const handleToggleApp = async (packageName, currentBlocked) => {
-    if (!selectedMember) return;
+  const handleToggleWebFiltering = async () => {
+    if (!selectedMember || !selectedDevice || isWebFilteringPending) return;
+    const current = controls?.webFiltering || {};
+    const nextEnabled = !Boolean(current.enabled);
+    setIsWebFilteringPending(true);
     try {
-      await parentalControlService.toggleAppBlock(
-        selectedMember.userId,
-        selectedDevice?.deviceId,
-        packageName,
-        !currentBlocked
-      );
-      setControls(prev => ({
-        ...prev,
-        appBlocking: {
-          ...prev.appBlocking,
-          appOverrides: prev.appBlocking.appOverrides.map(a =>
-            a.packageName === packageName ? { ...a, isBlocked: !currentBlocked } : a
-          ),
-        },
-      }));
-      showToast(`App ${!currentBlocked ? 'blocked' : 'unblocked'}`);
-    } catch {
-      showToast('Failed to update app block', 'error');
-    }
-  };
-
-  const handleFreezeToggle = async () => {
-    if (!selectedMember || !selectedDevice) return;
-    try {
-      const isFrozen = controls?.quickPause?.isDeviceFrozen;
-      if (isFrozen) {
-        await parentalControlService.unfreezeDevice(selectedMember.userId, selectedDevice.deviceId);
-      } else {
-        await parentalControlService.freezeDevice(selectedMember.userId, selectedDevice.deviceId);
-      }
-      setControls(prev => ({
-        ...prev,
-        quickPause: { ...prev.quickPause, isDeviceFrozen: !isFrozen },
-      }));
-      showToast(isFrozen ? 'Device unfrozen' : 'Device frozen');
-    } catch {
-      showToast('Failed to update device freeze', 'error');
-    }
-  };
-
-  const handleBonusHour = async () => {
-    if (!selectedMember || !selectedDevice) return;
-    try {
-      const result = await parentalControlService.grantBonusTime(
+      await parentalControlService.updateWebFiltering(
         selectedMember.userId,
         selectedDevice.deviceId,
-        60
+        {
+          enabled: nextEnabled,
+          blockedSites: current.blockedSites || current.blockedWebsites || [],
+          safeSearchEnabled: Boolean(current.safeSearchEnabled),
+          categoryBlocked: Array.isArray(current.categoryBlocked) ? current.categoryBlocked : [],
+        }
       );
-      if (controls?.screenTimeLimit) {
-        setControls(prev => ({
-          ...prev,
-          screenTimeLimit: {
-            ...prev.screenTimeLimit,
-            remaining: result.newRemaining || prev.screenTimeLimit.remaining + 60,
-          },
-        }));
-      }
-      showToast('Bonus hour granted!');
+      setControls(prev => ({
+        ...prev,
+        webFiltering: { ...prev.webFiltering, enabled: nextEnabled },
+      }));
+      showToast(`Web filtering ${nextEnabled ? 'enabled' : 'disabled'}`);
     } catch {
-      showToast('Failed to grant bonus time', 'error');
+      showToast('Failed to update web filtering', 'error');
+    } finally {
+      setIsWebFilteringPending(false);
     }
   };
 
-  const handleAddSite = async (e) => {
-    if (e && e.preventDefault) e.preventDefault();
-    if (!newSiteUrl.trim() || !selectedMember) return;
+  const handleAddSite = async (event) => {
+    event?.preventDefault?.();
+    if (!selectedMember || !selectedDevice || pendingSite) return;
+    const domain = normalizeDomain(newSiteUrl);
+    if (!domain) {
+      showToast('Enter a valid website domain', 'error');
+      return;
+    }
+    const current = controls?.webFiltering || {};
+    const existingSites = (current.blockedSites || current.blockedWebsites || [])
+      .map(normalizeDomain)
+      .filter(Boolean);
+    if (existingSites.includes(domain)) {
+      showToast('This website is already blocked', 'info');
+      return;
+    }
+
+    setPendingSite(domain);
     try {
-      const result = await parentalControlService.addBlockedSite(selectedMember.userId, selectedDevice?.deviceId, newSiteUrl.trim());
+      const result = await parentalControlService.addBlockedSite(
+        selectedMember.userId,
+        selectedDevice.deviceId,
+        domain
+      );
+      const fallbackSites = [...existingSites, domain];
+      const blockedSites = getBlockedSites(result, fallbackSites);
+      if (!current.enabled) {
+        await parentalControlService.updateWebFiltering(
+          selectedMember.userId,
+          selectedDevice.deviceId,
+          {
+            enabled: true,
+            blockedSites,
+            safeSearchEnabled: Boolean(current.safeSearchEnabled),
+            categoryBlocked: Array.isArray(current.categoryBlocked) ? current.categoryBlocked : [],
+          }
+        );
+      }
       setControls(prev => ({
         ...prev,
-        webFiltering: {
-          ...prev.webFiltering,
-          blockedSites: result.blockedSites || [...(prev.webFiltering.blockedSites || []), newSiteUrl.trim()],
-        },
+        webFiltering: { ...prev.webFiltering, enabled: true, blockedSites },
       }));
       setNewSiteUrl('');
       setShowAddSite(false);
       showToast('Website blocked');
     } catch {
-      showToast('Failed to add website', 'error');
+      showToast('Failed to block website', 'error');
+    } finally {
+      setPendingSite(null);
     }
   };
 
   const handleRemoveSite = async (url) => {
-    if (!selectedMember) return;
+    if (!selectedMember || !selectedDevice || pendingSite) return;
+    const domain = normalizeDomain(url);
+    if (!domain) return;
+    setPendingSite(domain);
     try {
-      const result = await parentalControlService.removeBlockedSite(selectedMember.userId, selectedDevice?.deviceId, url);
+      const result = await parentalControlService.removeBlockedSite(
+        selectedMember.userId,
+        selectedDevice.deviceId,
+        domain
+      );
+      const currentSites = controls?.webFiltering?.blockedSites || [];
+      const fallbackSites = currentSites.filter(site => normalizeDomain(site) !== domain);
+      const blockedSites = getBlockedSites(result, fallbackSites);
       setControls(prev => ({
         ...prev,
-        webFiltering: {
-          ...prev.webFiltering,
-          blockedSites: result.blockedSites || prev.webFiltering.blockedSites.filter(s => s !== url),
-        },
+        webFiltering: { ...prev.webFiltering, blockedSites },
       }));
       showToast('Website removed');
     } catch {
       showToast('Failed to remove website', 'error');
+    } finally {
+      setPendingSite(null);
     }
   };
 
-  const handleSaveBedtime = async () => {
-    if (!selectedMember || !selectedDevice) return;
-    try {
-      await parentalControlService.updateBedtime(
-        selectedMember.userId,
-        selectedDevice.deviceId,
-        { enabled: true, startTime: bedtimeForm.startTime, endTime: bedtimeForm.endTime },
-      );
-      setControls(prev => ({
-        ...prev,
-        bedtime: { enabled: true, startTime: bedtimeForm.startTime, endTime: bedtimeForm.endTime },
-      }));
-      setShowBedtimeModal(false);
-      showToast('Bedtime schedule updated');
-    } catch {
-      showToast('Failed to update bedtime', 'error');
-    }
-  };
-
-  const handleSaveScreenTime = async (settings) => {
-    if (!selectedMember || !selectedDevice) return;
-    try {
-      await parentalControlService.updateScreenTime(
-        selectedMember.userId,
-        selectedDevice.deviceId,
-        settings
-      );
-      setControls(prev => {
-        const currentUsed = prev?.screenTimeLimit?.usedToday || 0;
-        const currentRemaining = settings.enabled ? Math.max(0, settings.dailyLimit - currentUsed) : 0;
-        
-        const localKey = `sentinelr_timer_${selectedDevice.deviceId}`;
-        const todayStr = new Date().toISOString().split('T')[0];
-        localStorage.setItem(localKey, JSON.stringify({
-          date: todayStr,
-          dailyLimit: settings.dailyLimit,
-          usedToday: currentUsed,
-          remaining: currentRemaining,
-          lastSaved: Date.now()
-        }));
-
-        return {
-          ...prev,
-          screenTimeLimit: {
-            ...prev.screenTimeLimit,
-            enabled: settings.enabled,
-            dailyLimit: settings.dailyLimit,
-            remaining: currentRemaining
-          }
-        };
-      });
-      showToast('Screen time limit updated successfully');
-    } catch {
-      showToast('Failed to update screen time settings', 'error');
-    }
-  };
 
   return {
     members,
@@ -308,37 +293,37 @@ export function useParentalControlDashboard() {
     setSelectedDevice,
     controls,
     setControls,
-    activities,
-    activityLimit,
-    setActivityLimit,
+    installedApps,
+    installedAppsLoading,
+    installedAppsError,
+    pendingAppPackages,
+    pendingCategories,
+    isAppBlockingPending,
     loading,
     toast,
     setToast,
     showChildDropdown,
     setShowChildDropdown,
-    showBedtimeModal,
-    setShowBedtimeModal,
     showAddSite,
     setShowAddSite,
     newSiteUrl,
     setNewSiteUrl,
     siteSearch,
     setSiteSearch,
-    bedtimeForm,
-    setBedtimeForm,
+    isWebFilteringPending,
+    pendingSite,
     fetchMembers,
     fetchControls,
+    fetchInstalledApps,
     handleSelectMember,
     handleDeviceChange,
     handleToggleMonitoring,
+    handleToggleAppBlocking,
     handleToggleCategory,
     handleToggleApp,
-    handleFreezeToggle,
-    handleBonusHour,
+    handleToggleWebFiltering,
     handleAddSite,
     handleRemoveSite,
-    handleSaveBedtime,
-    handleSaveScreenTime,
     showToast,
   };
 }

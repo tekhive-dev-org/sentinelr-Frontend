@@ -91,6 +91,19 @@
   @apply rounded-2xl border border-slate-200 bg-slate-50/50 shadow-sm;
 }
 
+.pastDueHeader, .cancelledHeader {
+  @apply flex items-center gap-2 border-b px-5 py-4;
+}
+
+.pastDueHeader { @apply border-red-100; }
+.cancelledHeader { @apply border-slate-100; }
+.pastDueHeaderIcon { @apply h-5 w-5 text-red-500; }
+.cancelledHeaderIcon { @apply h-5 w-5 text-slate-400; }
+.pastDueHeaderTitle, .cancelledHeaderTitle { @apply text-sm font-semibold uppercase tracking-wide; }
+.pastDueHeaderTitle { @apply text-red-600; }
+.cancelledHeaderTitle { @apply text-slate-400; }
+.cardBody { @apply px-5 py-4; }
+
 .cancelledOverlay {
   @apply opacity-60;
 }

@@ -3,14 +3,7 @@ import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
 import DevicesOutlinedIcon from "@mui/icons-material/DevicesOutlined";
 import CampaignOutlinedIcon from "@mui/icons-material/CampaignOutlined";
-import FenceOutlinedIcon from "@mui/icons-material/FenceOutlined";
-import FamilyRestroomOutlinedIcon from "@mui/icons-material/FamilyRestroomOutlined";
 import CreditCardOutlinedIcon from "@mui/icons-material/CreditCardOutlined";
-import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
-import BarChartOutlinedIcon from "@mui/icons-material/BarChartOutlined";
-import NotificationsOutlinedIcon from "@mui/icons-material/NotificationsOutlined";
-import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
-import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 
@@ -33,7 +26,7 @@ export const ADMIN_ROUTES = Object.freeze([
     items: [
       {
         id: "users",
-        label: "Users & Families",
+        label: "Users",
         path: "/dashboard/users",
         icon: PeopleOutlinedIcon,
         permission: ADMIN_PERMISSIONS.USERS_VIEW,
@@ -48,29 +41,15 @@ export const ADMIN_ROUTES = Object.freeze([
     ],
   },
   {
-    group: "Safety & Monitoring",
+    group: "Safety",
     items: [
       {
         id: "alerts",
-        label: "SOS Alerts & Reports",
+        label: "Alerts",
         path: "/dashboard/alerts",
         icon: CampaignOutlinedIcon,
         permission: ADMIN_PERMISSIONS.ALERTS_VIEW,
-        badgeKey: "activeAlerts",
-      },
-      {
-        id: "geofencing",
-        label: "Geofencing Oversight",
-        path: "/dashboard/geofencing",
-        icon: FenceOutlinedIcon,
-        permission: ADMIN_PERMISSIONS.GEOFENCING_VIEW,
-      },
-      {
-        id: "parental",
-        label: "Parental Controls",
-        path: "/dashboard/parental",
-        icon: FamilyRestroomOutlinedIcon,
-        permission: ADMIN_PERMISSIONS.PARENTAL_VIEW,
+        badgeKey: "unreadAlerts",
       },
     ],
   },
@@ -79,51 +58,16 @@ export const ADMIN_ROUTES = Object.freeze([
     items: [
       {
         id: "subscriptions",
-        label: "Subscriptions & Payments",
+        label: "Subscriptions",
         path: "/dashboard/subscriptions",
         icon: CreditCardOutlinedIcon,
         permission: ADMIN_PERMISSIONS.SUBSCRIPTIONS_VIEW,
-      },
-      {
-        id: "content",
-        label: "Content Management",
-        path: "/dashboard/content",
-        icon: DescriptionOutlinedIcon,
-        permission: ADMIN_PERMISSIONS.CONTENT_VIEW,
-      },
-      {
-        id: "analytics",
-        label: "Analytics & Reports",
-        path: "/dashboard/analytics",
-        icon: BarChartOutlinedIcon,
-        permission: ADMIN_PERMISSIONS.ANALYTICS_VIEW,
-      },
-      {
-        id: "notifications",
-        label: "Notifications",
-        path: "/dashboard/notifications",
-        icon: NotificationsOutlinedIcon,
-        permission: ADMIN_PERMISSIONS.NOTIFICATIONS_VIEW,
       },
     ],
   },
   {
     group: "Administration",
     items: [
-      {
-        id: "support",
-        label: "Support & Feedback",
-        path: "/dashboard/support",
-        icon: SupportAgentOutlinedIcon,
-        permission: ADMIN_PERMISSIONS.SUPPORT_VIEW,
-      },
-      {
-        id: "team",
-        label: "Admin Team & Roles",
-        path: "/dashboard/team",
-        icon: AdminPanelSettingsOutlinedIcon,
-        permission: ADMIN_PERMISSIONS.TEAM_VIEW,
-      },
       {
         id: "audit",
         label: "Audit Logs",
@@ -133,7 +77,7 @@ export const ADMIN_ROUTES = Object.freeze([
       },
       {
         id: "settings",
-        label: "Platform Settings",
+        label: "Maintenance",
         path: "/dashboard/settings",
         icon: SettingsOutlinedIcon,
         permission: ADMIN_PERMISSIONS.SETTINGS_VIEW,
@@ -147,8 +91,8 @@ export function getRouteConfig(pathname) {
     for (const item of group.items) {
       if (item.exact) {
         if (pathname === item.path) return { group: group.group, ...item };
-      } else {
-        if (pathname.startsWith(item.path)) return { group: group.group, ...item };
+      } else if (pathname.startsWith(item.path)) {
+        return { group: group.group, ...item };
       }
     }
   }
@@ -159,9 +103,7 @@ export function getBreadcrumbs(pathname) {
   const crumbs = [{ label: "Dashboard", path: "/dashboard" }];
   const config = getRouteConfig(pathname);
   if (config && config.path !== "/dashboard") {
-    if (config.group !== "Overview") {
-      crumbs.push({ label: config.group, path: null });
-    }
+    if (config.group !== "Overview") crumbs.push({ label: config.group, path: null });
     crumbs.push({ label: config.label, path: config.path });
   }
   return crumbs;

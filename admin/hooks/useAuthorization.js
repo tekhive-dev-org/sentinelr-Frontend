@@ -33,7 +33,12 @@ export default function useAuthorization({
   }, [isSessionVerified, requireAll, requiredPermissions, adminUser]);
 
   const can = useCallback(
-    (permission) => Boolean(isSessionVerified && adminUser && hasPermission(adminUser, permission)),
+    (permission) => Boolean(
+      isSessionVerified &&
+      adminUser &&
+      hasAdminClaim(adminUser) &&
+      hasPermission(adminUser, permission)
+    ),
     [isSessionVerified, adminUser],
   );
 

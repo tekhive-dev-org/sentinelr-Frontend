@@ -76,6 +76,8 @@ If the admin application uses a different domain or subdomain (e.g., `admin.sent
 Recommended production configuration:
 
 - Deploy admin on a separate subdomain (e.g., `admin.sentinelr.app`).
+- Use the same `/auth/login` and `/auth/logged-in-user` authentication service as the web app.
+- Authorize only canonical `Admin` and `SuperAdmin` roles in both the backend and frontend.
 - Restrict admin access to VPN or IP allowlists where possible.
 - Require multi-factor authentication for admin login.
 - Set short session timeouts with inactivity-based expiry.

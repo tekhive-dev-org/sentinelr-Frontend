@@ -40,60 +40,84 @@ function buildDeviceAuthHeaders(token, useRawAuthorization = false, context = {}
   return headers;
 }
 
-// Helper for alert endpoints that require the device token
-async function alertApiRequest(endpoint, data = {}) {
-  const deviceToken = await storageService.getUploadToken();
-  const url = `${API_BASE_URL}${ENDPOINTS[endpoint]}`;
+async function parseResponseBody(response) {
+  if (response.status === 204) return {};
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(deviceToken && { Authorization: `Bearer ${deviceToken}` }),
-      ...(deviceToken && { "x-device-token": deviceToken }),
-    },
-    body: JSON.stringify(data),
-  });
+  const text = await response.text().catch(() => "");
+  if (!text) return {};
 
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({}));
-    const error = new Error(
-      errorBody.message || `API Error: ${response.status}`,
-    );
-    error.status = response.status;
-    error.code = errorBody.code;
-
-    if (response.status === 401 && authFailureCallback) {
-      authFailureCallback(error);
-    }
-
-    throw error;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { rawBody: text };
   }
-
-  return response.json();
 }
 
-// Helper for authenticated API calls
-async function apiRequest(endpoint, data = {}) {
-  const token = await storageService.getUploadToken();
-  const url = `${API_BASE_URL}${ENDPOINTS[endpoint]}`;
+function createApiError(response, body) {
+  const error = new Error(
+    body?.message || body?.error || `API Error: ${response.status}`,
+  );
+  error.status = response.status;
+  error.code = body?.code;
+  error.body = body;
+  return error;
+}
+
+async function childDeviceRequest(
+  endpoint,
+  {
+    method = "GET",
+    body,
+    context = {},
+    notifyAuthFailure = true,
+  } = {},
+) {
+  const [token, storedDeviceId, storedDeviceUserId] = await Promise.all([
+    storageService.getUploadToken(),
+    storageService.getDeviceId(),
+    storageService.getDeviceUserId(),
+  ]);
+  const path = ENDPOINTS[endpoint] || endpoint;
+  const url = `${requireApiBaseUrl()}${path}`;
+  const authContext = {
+    deviceId: context.deviceId || storedDeviceId,
+    userId: context.userId || storedDeviceUserId,
+  };
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), API_REQUEST_TIMEOUT_MS);
 
-  let response;
-  try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token && {
-          Authorization: `Bearer ${token}`,
-          "x-device-token": token,
-        }),
-      },
-      body: JSON.stringify(data),
+  const send = (useRawAuthorization = false) =>
+    fetch(url, {
+      method,
+      headers: buildDeviceAuthHeaders(
+        token,
+        useRawAuthorization,
+        authContext,
+      ),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: controller.signal,
     });
+
+  try {
+    let response = await send(false);
+
+    // Preserve compatibility with backends that expect a raw device token in
+    // Authorization while always keeping x-device-token present.
+    if ((response.status === 401 || response.status === 403) && token) {
+      response = await send(true);
+    }
+
+    const responseBody = await parseResponseBody(response);
+    if (!response.ok) {
+      const error = createApiError(response, responseBody);
+      error.endpoint = path;
+      if (notifyAuthFailure && response.status === 401 && authFailureCallback) {
+        authFailureCallback(error);
+      }
+      throw error;
+    }
+
+    return responseBody;
   } catch (error) {
     if (error.name === "AbortError") {
       const timeoutError = new Error("API request timed out");
@@ -104,68 +128,19 @@ async function apiRequest(endpoint, data = {}) {
   } finally {
     clearTimeout(timeoutId);
   }
+}
 
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({}));
-    const error = new Error(
-      errorBody.message || `API Error: ${response.status}`,
-    );
-    error.status = response.status;
-    error.code = errorBody.code;
+// Backward-compatible wrappers used by existing device APIs.
+async function alertApiRequest(endpoint, data = {}) {
+  return childDeviceRequest(endpoint, { method: "POST", body: data });
+}
 
-    // Trigger auth failure callback only on 401 (definitive auth rejection)
-    if (response.status === 401 && authFailureCallback) {
-      authFailureCallback(error);
-    }
-
-    throw error;
-  }
-
-  return response.json();
+async function apiRequest(endpoint, data = {}) {
+  return childDeviceRequest(endpoint, { method: "POST", body: data });
 }
 
 async function deviceGetRequest(endpoint, context = {}) {
-  const [token, deviceId, deviceUserId] = await Promise.all([
-    storageService.getUploadToken(),
-    storageService.getDeviceId(),
-    storageService.getDeviceUserId(),
-  ]);
-  const url = `${requireApiBaseUrl()}${ENDPOINTS[endpoint]}`;
-  const authContext = {
-    deviceId: context.deviceId || deviceId,
-    userId: context.userId || deviceUserId,
-  };
-
-  let response = await fetch(url, {
-    method: "GET",
-    headers: buildDeviceAuthHeaders(token, false, authContext),
-  });
-
-  if ((response.status === 401 || response.status === 403) && token) {
-    response = await fetch(url, {
-      method: "GET",
-      headers: buildDeviceAuthHeaders(token, true, authContext),
-    });
-  }
-
-  const body = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    const error = new Error(
-      body.message || `API Error: ${response.status}`,
-    );
-    error.status = response.status;
-    error.code = body.code;
-    error.body = body;
-
-    if (response.status === 401 && authFailureCallback) {
-      authFailureCallback(error);
-    }
-
-    throw error;
-  }
-
-  return body;
+  return childDeviceRequest(endpoint, { method: "GET", context });
 }
 
 export const apiService = {
@@ -379,24 +354,98 @@ export const apiService = {
   },
 
   /**
-   * Fetch parental controls assigned to this paired device.
-   * @returns {Promise<{ success: boolean, controls: object }>}
+   * Fetch parental controls and, when supplied, recent activity for this device.
+   * Supports the status routes used by deployed backend versions.
+   * @returns {Promise<{ success: boolean, controls: object, activities?: Array }>}
    */
   async getMyParentalControls() {
-    return deviceGetRequest("MY_PARENTAL_CONTROLS");
+    const [deviceId, userId] = await Promise.all([
+      storageService.getDeviceId(),
+      storageService.getDeviceUserId(),
+    ]);
+    const candidates = [
+      { endpoint: "MY_DEVICE_STATUS" },
+      { endpoint: "LEGACY_MY_PARENTAL_CONTROLS" },
+    ];
+
+    if (deviceId && userId) {
+      candidates.push({
+        endpoint: ENDPOINTS.DEVICE_STATUS
+          .replace(":userId", encodeURIComponent(userId))
+          .replace(":deviceId", encodeURIComponent(deviceId)),
+        context: { deviceId, userId },
+      });
+    }
+
+    const compatibilityStatuses = new Set([401, 403, 404]);
+    const errors = [];
+
+    for (const candidate of candidates) {
+      try {
+        const response = await childDeviceRequest(candidate.endpoint, {
+          method: "GET",
+          context: candidate.context,
+          notifyAuthFailure: false,
+        });
+        const wrappedData =
+          response?.data &&
+          typeof response.data === "object" &&
+          !Array.isArray(response.data)
+            ? response.data
+            : null;
+
+        return wrappedData ? { ...response, ...wrappedData } : response;
+      } catch (error) {
+        errors.push(error);
+        if (!compatibilityStatuses.has(error?.status)) {
+          throw error;
+        }
+      }
+    }
+
+    const finalError =
+      errors.find((error) => error?.status === 401) ||
+      errors.find((error) => error?.status === 403) ||
+      errors[errors.length - 1];
+
+    if (!finalError) {
+      const contextError = new Error("No parental-control status route is available");
+      contextError.code = "DEVICE_CONTEXT_MISSING";
+      throw contextError;
+    }
+
+    if (finalError.status === 401 && authFailureCallback) {
+      authFailureCallback(finalError);
+    }
+    throw finalError;
   },
 
   /**
    * Fetch recent parental-control activity for this paired device.
+   * Retained as a fallback for status responses that omit activities.
    * @returns {Promise<{ success: boolean, activities: Array }>}
    */
   async getMyParentalActivity() {
     return deviceGetRequest("MY_PARENTAL_ACTIVITY");
   },
 
+  async uploadInstalledApps(apps) {
+    return childDeviceRequest("INSTALLED_APPS", {
+      method: "POST",
+      body: { apps },
+    });
+  },
+
+  async updatePushToken(pushToken) {
+    return childDeviceRequest("PUSH_TOKEN", {
+      method: "PATCH",
+      body: { pushToken },
+    });
+  },
+
   /**
-   * Register a callback that fires when any API call gets a 401/404.
-   * Used by DeviceContext to trigger re-pairing.
+   * Register a callback that fires when a device API request gets a final 401.
+   * Used by DeviceContext to verify whether re-pairing is necessary.
    */
   onAuthFailure(callback) {
     authFailureCallback = callback;

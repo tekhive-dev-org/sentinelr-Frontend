@@ -4,8 +4,9 @@ export default {
   expo: {
     name: 'Sentinelr',
     slug: 'sentinelr-mobile',
+    scheme: 'sentinelr',
     owner: 'techchive-llc',
-    version: '1.1.4',
+    version: '1.1.5',
     orientation: 'default',
     icon: './assets/icon.png',
     userInterfaceStyle: 'automatic',
@@ -32,7 +33,8 @@ export default {
 },
     android: {
       package: 'com.techhive.sentinelr',
-      versionCode: 11,
+      versionCode: 12,
+      googleServicesFile: './google-services.json',
       blockedPermissions: ['com.google.android.gms.permission.AD_ID'],
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
@@ -88,13 +90,14 @@ export default {
         },
       ],
       [
-  'expo-notifications',
-  {
-    icon: './assets/notification-icon.png',
-    color: '#1a1a2e',
-    enableBackgroundRemoteNotifications: true,
-  },
-],
+        'expo-notifications',
+        {
+          icon: './assets/notification-icon.png',
+          color: '#1a1a2e',
+          defaultChannel: 'parental-controls',
+          enableBackgroundRemoteNotifications: true,
+        },
+      ],
     ],
     updates: {
       url: 'https://u.expo.dev/2542921c-4083-4d6d-83eb-1fbcfa79d891',

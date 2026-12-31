@@ -72,6 +72,7 @@ web-build/
 
 #docs
 /docs/*.md
+!/docs/remaining_admin_control_apis.md
 
 /.agents/*.md
 

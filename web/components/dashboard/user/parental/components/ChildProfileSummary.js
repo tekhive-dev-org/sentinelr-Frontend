@@ -23,8 +23,8 @@ export default function ChildProfileSummary({
             {selectedMember.name?.charAt(0)?.toUpperCase() || '?'}
           </div>
           <div className={styles.childInfo}>
-            <h2 className={styles.childName}>{selectedMember.name}&apos;s Protection Dashboard</h2>
-            <span className={styles.childSubtitle}>Real-time activity monitoring and restriction status</span>
+            <h2 className={styles.childName}>{selectedMember.name}&apos;s Parental Controls</h2>
+            <span className={styles.childSubtitle}>Manage this device&apos;s restrictions and schedules</span>
           </div>
         </div>
         

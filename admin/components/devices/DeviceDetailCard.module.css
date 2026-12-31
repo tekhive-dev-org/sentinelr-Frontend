@@ -73,7 +73,7 @@
   @apply inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold;
 }
 
-.pillActive {
+.pillOnline {
   @apply bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200;
 }
 
@@ -81,8 +81,8 @@
   @apply bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200;
 }
 
-.pillStale {
-  @apply bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200;
+.pillNeutral {
+  @apply bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200;
 }
 
 /* ---- Battery ---- */
@@ -93,10 +93,16 @@
 
 .batteryBar {
   @apply h-2.5 w-24 overflow-hidden rounded-full bg-slate-200;
+  appearance: none;
 }
 
-.batteryFill {
-  @apply block h-full rounded-full bg-emerald-500 transition-all duration-300;
+.batteryBar::-webkit-progress-bar {
+  @apply rounded-full bg-slate-200;
+}
+
+.batteryBar::-webkit-progress-value,
+.batteryBar::-moz-progress-bar {
+  @apply rounded-full bg-emerald-500;
 }
 
 .batteryLabel {

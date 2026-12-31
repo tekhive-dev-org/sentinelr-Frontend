@@ -1,3 +1,7 @@
+.tableWrapper {
+  @apply overflow-x-auto;
+}
+
 .table {
   @apply w-full min-w-[760px] border-collapse;
 }
@@ -52,6 +56,10 @@
 
 .invoiceLink {
   @apply inline-flex items-center gap-1 text-xs font-medium text-brand-primary underline decoration-transparent transition-colors hover:decoration-brand-primary;
+}
+
+.invoiceIcon {
+  @apply text-sm;
 }
 
 .empty {

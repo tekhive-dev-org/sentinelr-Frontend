@@ -66,7 +66,7 @@ export default function SubscriptionPaymentHistory({ payments, isLoading }) {
       emptyText="No payment history recorded"
     >
       {!isEmpty && (
-        <div className="overflow-x-auto">
+        <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead>
               <tr>
@@ -111,7 +111,7 @@ export default function SubscriptionPaymentHistory({ payments, isLoading }) {
                           className={styles.invoiceLink}
                         >
                           <DownloadOutlinedIcon
-                            className="text-sm"
+                            className={styles.invoiceIcon}
                             aria-hidden="true"
                           />
                           Invoice

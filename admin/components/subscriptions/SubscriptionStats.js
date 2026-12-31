@@ -1,89 +1,41 @@
-import ReceiptOutlinedIcon from '@mui/icons-material/ReceiptOutlined';
-import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
-import RocketLaunchOutlinedIcon from '@mui/icons-material/RocketLaunchOutlined';
-import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
-import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
-import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
-import TimerOffOutlinedIcon from '@mui/icons-material/TimerOffOutlined';
-import styles from './SubscriptionStats.module.css';
+import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
+import styles from "./SubscriptionStats.module.css";
 
-const STAT_CARDS = [
-  {
-    key: 'total',
-    label: 'Total Subscriptions',
-    icon: ReceiptOutlinedIcon,
-    accent: 'accentSlate',
-  },
-  {
-    key: 'active',
-    label: 'Active',
-    icon: CheckCircleOutlinedIcon,
-    accent: 'accentGreen',
-  },
-  {
-    key: 'trials',
-    label: 'Trials',
-    icon: RocketLaunchOutlinedIcon,
-    accent: 'accentBlue',
-  },
-  {
-    key: 'upcomingRenewals',
-    label: 'Upcoming Renewals',
-    icon: EventOutlinedIcon,
-    accent: 'accentAmber',
-  },
-  {
-    key: 'pastDue',
-    label: 'Past Due',
-    icon: WarningAmberOutlinedIcon,
-    accent: 'accentRed',
-  },
-  {
-    key: 'cancelled',
-    label: 'Cancelled',
-    icon: CancelOutlinedIcon,
-    accent: 'accentSlate',
-  },
-  {
-    key: 'expired',
-    label: 'Expired',
-    icon: TimerOffOutlinedIcon,
-    accent: 'accentGrey',
-  },
-];
-
-function StatCardSkeleton() {
+function StatSkeleton() {
   return (
-    <div className={styles.card}>
-      <div className={`${styles.iconBox} ${styles.accentSlate}`}>
-        <div className={styles.valueSkeleton} style={{ width: 20, height: 20 }} />
-      </div>
-      <div className={styles.valueSkeleton} />
-      <div className={styles.labelSkeleton} />
+    <div className={styles.card} aria-hidden="true">
+      <span className={styles.iconSkeleton} />
+      <span className={styles.valueSkeleton} />
+      <span className={styles.labelSkeleton} />
     </div>
   );
 }
 
-export default function SubscriptionStats({ stats, isLoading }) {
-  return (
-    <div className={styles.grid}>
-      {isLoading
-        ? STAT_CARDS.map((card) => <StatCardSkeleton key={card.key} />)
-        : STAT_CARDS.map((card) => {
-            const Icon = card.icon;
-            const value = stats?.[card.key] ?? 0;
-            const accentClass = styles[card.accent];
+export default function SubscriptionStats({ stats, isLoading, error, onRetry }) {
+  if (isLoading) {
+    return <div className={styles.grid}>{[0, 1, 2].map((key) => <StatSkeleton key={key} />)}</div>;
+  }
 
-            return (
-              <div key={card.key} className={`${styles.card} ${accentClass}`}>
-                <div className={styles.iconBox}>
-                  <Icon className={styles.icon} />
-                </div>
-                <p className={styles.valueText}>{value}</p>
-                <p className={styles.label}>{card.label}</p>
-              </div>
-            );
-          })}
+  if (error) {
+    return (
+      <div className={styles.error} role="alert">
+        <span>Subscription totals could not be loaded.</span>
+        <button type="button" className={styles.retryButton} onClick={onRetry}>Retry totals</button>
+      </div>
+    );
+  }
+
+  if (!stats.length) return null;
+
+  return (
+    <div className={styles.grid} aria-label="Subscription totals">
+      {stats.map((stat) => (
+        <article key={stat.key} className={styles.card}>
+          <span className={styles.iconBox} aria-hidden="true"><AssessmentOutlinedIcon className={styles.icon} /></span>
+          <strong className={styles.value}>{stat.value}</strong>
+          <span className={styles.label}>{stat.label}</span>
+        </article>
+      ))}
     </div>
   );
 }

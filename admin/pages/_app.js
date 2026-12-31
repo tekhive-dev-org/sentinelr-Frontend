@@ -1,5 +1,6 @@
 import Head from 'next/head';
 import { AuthProvider } from '../context/AuthContext';
+import { AlertNotificationsProvider } from '../context/AlertNotificationsContext';
 import '../styles/globals.css';
 
 export default function App({ Component, pageProps }) {
@@ -10,7 +11,9 @@ export default function App({ Component, pageProps }) {
         <title>Sentinelr Admin</title>
       </Head>
       <AuthProvider>
-        <Component {...pageProps} />
+        <AlertNotificationsProvider>
+          <Component {...pageProps} />
+        </AlertNotificationsProvider>
       </AuthProvider>
     </>
   );

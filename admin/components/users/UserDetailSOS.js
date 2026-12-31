@@ -6,8 +6,9 @@ import styles from './UserDetailSOS.module.css';
 const MAX_ENTRIES = 5;
 
 export default function UserDetailSOS({ incidents, isLoading }) {
-  const isEmpty = !incidents || incidents.length === 0;
-  const entries = isEmpty ? [] : incidents.slice(0, MAX_ENTRIES);
+  const normalizedIncidents = Array.isArray(incidents) ? incidents.filter(Boolean) : [];
+  const isEmpty = normalizedIncidents.length === 0;
+  const entries = normalizedIncidents.slice(0, MAX_ENTRIES);
 
   return (
     <SectionCard
@@ -56,7 +57,7 @@ export default function UserDetailSOS({ incidents, isLoading }) {
             ))}
           </ul>
 
-          {incidents.length > MAX_ENTRIES && (
+          {normalizedIncidents.length > MAX_ENTRIES && (
             <div className={styles.viewAll}>
               <Link href="/dashboard/alerts" className={styles.viewAllLink}>
                 View all incidents

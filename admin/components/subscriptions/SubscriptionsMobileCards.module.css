@@ -1,131 +1,24 @@
-.wrapper {
-  @apply hidden flex-col gap-3;
-}
-
-.card {
-  @apply relative flex items-start gap-4 rounded-xl border border-slate-200 bg-white p-4;
-  @apply cursor-pointer transition-colors duration-100;
-  @apply hover:border-slate-300 hover:bg-brand-surface;
-  @apply focus:outline-none focus:ring-2 focus:ring-brand-primary/40;
-}
-
-.cardPastDue {
-  @apply relative flex items-start gap-4 rounded-xl border border-red-200 bg-red-50/40 p-4;
-  @apply cursor-pointer transition-colors duration-100;
-  @apply hover:border-red-300 hover:bg-red-50;
-  @apply focus:outline-none focus:ring-2 focus:ring-red-400/40;
-}
-
-.subscriberIcon {
-  @apply flex h-12 w-12 shrink-0 items-center justify-center rounded-full;
-  @apply bg-brand-secondary/10;
-}
-
-.subscriberIconSvg {
-  @apply h-6 w-6 text-brand-secondary;
-}
-
-.cardBody {
-  @apply flex min-w-0 flex-1 flex-col;
-}
-
-.cardTop {
-  @apply flex items-start justify-between gap-2;
-}
-
-.subscriberName {
-  @apply truncate text-sm font-semibold text-slate-900;
-}
-
-.emailText {
-  @apply truncate text-xs text-slate-500;
-}
-
-.planText {
-  @apply truncate text-xs text-slate-500;
-}
-
-.cardBottom {
-  @apply mt-2 flex items-center gap-2;
-}
-
-.amountText {
-  @apply text-sm font-semibold text-slate-800;
-}
-
-.renewalText {
-  @apply text-xs text-slate-400;
-}
-
-.statusBadge {
-  @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
-}
-
-.statusActive {
-  @apply bg-green-50 text-green-700 ring-1 ring-inset ring-green-200;
-}
-
-.statusTrial {
-  @apply bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200;
-}
-
-.statusPastdue {
-  @apply bg-red-50 text-red-700 ring-1 ring-inset ring-red-200;
-}
-
-.statusCancelled {
-  @apply bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200;
-}
-
-.statusExpired {
-  @apply bg-slate-100 text-slate-500 ring-1 ring-inset ring-slate-200;
-}
-
-.skeleton {
-  @apply animate-pulse rounded bg-slate-200;
-}
-
-.errorBanner {
-  @apply flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3;
-}
-
-.errorIcon {
-  @apply h-5 w-5 shrink-0 text-red-500;
-}
-
-.errorText {
-  @apply flex-1 text-sm text-red-700;
-}
-
-.retryBtn {
-  @apply inline-flex items-center gap-1 rounded-md px-3 py-1.5;
-  @apply text-sm font-medium text-red-700 transition-colors duration-150;
-  @apply hover:bg-red-100;
-}
-
-.retryIcon {
-  @apply h-4 w-4;
-}
-
-.emptyState {
-  @apply flex flex-col items-center justify-center py-16 text-center;
-}
-
-.emptyIcon {
-  @apply h-12 w-12 text-slate-300;
-}
-
-.emptyTitle {
-  @apply mt-4 text-base font-semibold text-slate-700;
-}
-
-.emptyDesc {
-  @apply mt-1 text-sm text-slate-400;
-}
-
-/* Visible below md breakpoint */
-@media (max-width: 767px) {
-  .wrapper {
-    @apply flex;
-  }
-}
+.wrapper { @apply flex flex-col gap-3 md:hidden; }
+.card { @apply w-full rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30; }
+.cardHeader { @apply flex items-start justify-between gap-3; }
+.identity { @apply min-w-0; }
+.identity strong { @apply block truncate text-sm font-semibold text-slate-900; }
+.identity small { @apply mt-0.5 block truncate text-xs text-slate-500; }
+.details { @apply mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3; }
+.details span { @apply min-w-0; }
+.details small { @apply block text-[10px] font-semibold uppercase tracking-wide text-slate-400; }
+.details strong { @apply mt-1 block truncate text-xs capitalize text-slate-700; }
+.statusBadge { @apply shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ring-1 ring-inset; }
+.status_active { @apply bg-emerald-50 text-emerald-700 ring-emerald-200; }
+.status_trialing { @apply bg-sky-50 text-sky-700 ring-sky-200; }
+.status_pastDue { @apply bg-amber-50 text-amber-800 ring-amber-200; }
+.status_cancelled, .status_expired, .status_paused, .status_unknown { @apply bg-slate-100 text-slate-600 ring-slate-200; }
+.skeletonTitle { @apply block h-4 w-32 animate-pulse rounded bg-slate-200; }
+.skeletonLine { @apply mt-3 block h-3 w-full animate-pulse rounded bg-slate-100; }
+.errorBanner { @apply flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700; }
+.errorIcon { @apply text-red-500; }
+.retryBtn { @apply ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-red-100; }
+.retryIcon { @apply text-base; }
+.emptyState { @apply flex flex-col items-center rounded-xl border border-dashed border-slate-300 bg-white py-12 text-sm text-slate-500; }
+.emptyState strong { @apply mt-3 text-slate-700; }
+.emptyIcon { @apply text-4xl text-slate-300; }

@@ -104,7 +104,7 @@ export default function SubscriptionLimits({ subscription, isLoading }) {
                         )}
                       </div>
                       {entitlement.value != null && (
-                        <span className="text-xs text-slate-500">
+                        <span className={styles.entitlementValue}>
                           Value: {entitlement.value}
                         </span>
                       )}

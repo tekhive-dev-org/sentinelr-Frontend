@@ -18,17 +18,19 @@
   @apply text-xl text-red-600;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(1, 1fr);
-  gap: 1.25rem;
+.successFeedback,
+.errorFeedback {
+  @apply rounded-xl border px-4 py-3 text-sm font-medium;
 }
 
-@media (min-width: 768px) {
-  .grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
+.successFeedback {
+  @apply border-green-200 bg-green-50 text-green-800;
 }
+
+.errorFeedback {
+  @apply border-red-200 bg-red-50 text-red-800;
+}
+
 
 .errorCard {
   @apply rounded-2xl border border-red-200 bg-red-50 p-8 text-center;

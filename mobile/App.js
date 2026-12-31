@@ -28,6 +28,7 @@ import AnimatedSplash from './src/components/AnimatedSplash';
 import { locationService } from './src/services/locationService';
 import { initializeMetaAppEvents } from './src/services/metaAppEvents';
 import { FONT_FAMILIES } from './src/utils/typography';
+import ChildDeviceSync from './src/features/childDevice/components/ChildDeviceSync';
 
 // Screens
 import LandingScreen from './src/screens/LandingScreen';
@@ -245,6 +246,7 @@ export default function App() {
       <ThemeProvider>
         <RealtimeSubscriptionProvider>
           <DeviceProvider>
+            <ChildDeviceSync />
             <AppContent />
           </DeviceProvider>
         </RealtimeSubscriptionProvider>

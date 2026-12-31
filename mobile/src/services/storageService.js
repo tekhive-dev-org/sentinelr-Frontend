@@ -166,6 +166,25 @@ export const storageService = {
     await AsyncStorage.removeItem(STORAGE_KEYS.LAST_HEARTBEAT_STATUS);
   },
 
+  async getInstalledAppsFingerprint() {
+    return await AsyncStorage.getItem(STORAGE_KEYS.INSTALLED_APPS_FINGERPRINT);
+  },
+
+  async setInstalledAppsFingerprint(fingerprint) {
+    await AsyncStorage.setItem(
+      STORAGE_KEYS.INSTALLED_APPS_FINGERPRINT,
+      fingerprint,
+    );
+  },
+
+  async getRegisteredPushToken() {
+    return await AsyncStorage.getItem(STORAGE_KEYS.REGISTERED_PUSH_TOKEN);
+  },
+
+  async setRegisteredPushToken(pushToken) {
+    await AsyncStorage.setItem(STORAGE_KEYS.REGISTERED_PUSH_TOKEN, pushToken);
+  },
+
   // Clear all data (for unpair)
   async clearAll() {
     await AsyncStorage.multiRemove([
@@ -177,6 +196,8 @@ export const storageService = {
       STORAGE_KEYS.TRACKING_ENABLED,
       STORAGE_KEYS.LAST_PING_LOCATION,
       STORAGE_KEYS.LAST_HEARTBEAT_STATUS,
+      STORAGE_KEYS.INSTALLED_APPS_FINGERPRINT,
+      STORAGE_KEYS.REGISTERED_PUSH_TOKEN,
     ]);
   },
 

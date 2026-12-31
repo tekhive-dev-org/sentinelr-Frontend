@@ -1,42 +1,34 @@
-/* ── Fixed top bar ── */
 .header {
   position: fixed;
-  right: 0;
-  top: 0;
+  inset: 0 0 auto var(--current-sidebar-width, var(--admin-sidebar-width));
   z-index: 30;
   display: flex;
+  height: var(--admin-header-height);
   align-items: center;
   justify-content: space-between;
-  height: 72px;
-  padding: 0 24px;
-  left: var(--current-sidebar-width, 16.25rem);
-  transition: left 280ms cubic-bezier(0.4, 0, 0.2, 1);
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 1px solid rgba(224, 111, 41, 0.14);
-  box-shadow:
-    0 4px 20px rgba(15, 23, 42, 0.03),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.6);
+  gap: 1rem;
+  border-bottom: 1px solid var(--brand-border);
+  background: rgba(255, 255, 255, 0.96);
+  padding: 0 1.5rem;
+  transition: left 180ms ease;
 }
 
-.header::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, transparent, #3d09d0, #e06f29, transparent);
-  opacity: 0.85;
-}
-
-/* ── Left side: hamburger + breadcrumbs ── */
-.left {
+.left,
+.right,
+.breadcrumbs ol,
+.crumb {
   display: flex;
   align-items: center;
-  gap: 14px;
+}
+
+.left {
   min-width: 0;
+  gap: 0.75rem;
+}
+
+.right {
+  flex: 0 0 auto;
+  gap: 0.5rem;
 }
 
 .mobileLogoLink {
@@ -44,226 +36,126 @@
 }
 
 .mobileLogo {
-  width: 30px;
-  height: 30px;
-  object-fit: contain;
+  width: 1.875rem;
+  height: 1.875rem;
 }
 
-/* ── Hamburger button ── */
-.menuButton {
-  display: flex;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
+.menuButton,
+.notificationButton,
+.crumbHome {
+  display: inline-flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  background: rgba(255, 255, 255, 0.8);
-  color: #64748b;
+  border: 1px solid var(--brand-border);
+  border-radius: 0.625rem;
+  background: var(--color-surface);
+  color: #52525b;
   cursor: pointer;
-  transition: all 0.2s ease;
 }
 
-.menuButton:hover {
-  background: #ffffff;
-  color: #1e293b;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+.menuButton:hover,
+.notificationButton:hover,
+.crumbHome:hover {
+  border-color: #c4b5fd;
+  color: var(--brand-primary);
 }
 
-/* ── Breadcrumbs ── */
 .breadcrumbs {
   min-width: 0;
 }
 
 .breadcrumbs ol {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: nowrap;
+  gap: 0.35rem;
+  list-style: none;
 }
 
 .crumb {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
+  min-width: 0;
+  gap: 0.35rem;
 }
 
 .separator {
-  flex-shrink: 0;
-  font-size: 16px;
-  color: #cbd5e1;
-}
-
-.crumbHome {
-  display: flex;
-  width: 32px;
-  height: 32px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  color: #64748b;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.crumbHome:hover {
-  background: #f8fafc;
-  color: #e06f29;
+  flex: 0 0 auto;
+  color: #a1a1aa;
+  font-size: 1rem !important;
 }
 
 .homeIcon {
-  font-size: 18px;
+  font-size: 1.05rem !important;
 }
 
-.crumbLink {
-  border-radius: 8px;
-  padding: 4px 10px;
-  font-size: 13px;
+.crumbLink,
+.crumbCurrent {
+  overflow: hidden;
+  max-width: 12rem;
+  padding: 0.3rem 0.4rem;
+  color: #71717a;
+  font-size: 0.8125rem;
   font-weight: 600;
-  color: #64748b;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .crumbLink:hover {
-  background: #f8fafc;
-  color: #1e293b;
+  color: var(--brand-primary);
 }
 
 .crumbCurrent {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border-radius: 8px;
-  padding: 4px 10px;
-  font-size: 13px;
-  font-weight: 800;
-  color: #111827;
+  color: #27272a;
 }
 
-/* ── Right side: notifications + profile ── */
-.right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-/* ── Notification bell ── */
 .notificationButton {
   position: relative;
-  display: flex;
-  width: 42px;
-  height: 42px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 12px;
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  background: rgba(255, 255, 255, 0.8);
-  color: #64748b;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.notificationButton:hover {
-  background: #ffffff;
-  transform: translateY(-1px);
-  color: #e06f29;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
 }
 
 .badge {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  background: #dc323f;
-  color: #ffffff;
-  font-size: 9px;
-  font-weight: 700;
-  border-radius: 8px;
-  border: 1.5px solid #ffffff;
-  display: flex;
+  top: -0.2rem;
+  right: -0.3rem;
+  display: inline-flex;
+  min-width: 1.15rem;
+  height: 1.15rem;
   align-items: center;
   justify-content: center;
-  line-height: 1;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: var(--brand-danger);
+  padding: 0 0.25rem;
+  color: #ffffff;
+  font-size: 0.5625rem;
+  font-weight: 700;
 }
 
-/* ── Mobile Viewport Overrides (< 1024px) ── */
 @media (max-width: 1023px) {
   .header {
-    height: 64px;
-    padding: 0 16px;
-    left: 0 !important;
+    left: 0;
+    padding: 0 1rem;
   }
 
   .mobileLogoLink {
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
+    display: inline-flex;
   }
 
   .menuButton {
     display: none;
   }
-
-  .left {
-    gap: 8px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .right {
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .crumbCurrent {
-    max-width: 130px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 12.5px;
-    padding: 2px 6px;
-  }
-
-  .crumbLink {
-    max-width: 85px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 12px;
-    padding: 2px 6px;
-  }
-
-  .notificationButton {
-    width: 38px;
-    height: 38px;
-  }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 639px) {
   .header {
-    padding: 0 12px;
+    padding: 0 0.75rem;
   }
 
-  .crumbLink {
-    display: none;
-  }
-
+  .crumbLink,
   .separator {
     display: none;
   }
 
   .crumbCurrent {
-    max-width: 110px;
+    max-width: 7rem;
+    font-size: 0.75rem;
   }
 }

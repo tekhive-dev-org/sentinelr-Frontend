@@ -1,4 +1,5 @@
-import { useState, useCallback } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useAlertNotifications } from "../../context/AlertNotificationsContext";
 import AdminSidebar from "./AdminSidebar";
 import AdminHeader from "./AdminHeader";
 import AdminMobileNav from "./AdminMobileNav";
@@ -11,12 +12,14 @@ function getInitialCompact() {
   return localStorage.getItem(STORAGE_KEY) === "true";
 }
 
-export default function AdminLayout({ children, badges = {} }) {
+export default function AdminLayout({ children }) {
   const [isCompact, setIsCompact] = useState(getInitialCompact);
+  const { unreadCount } = useAlertNotifications();
+  const badges = useMemo(() => ({ unreadAlerts: unreadCount }), [unreadCount]);
 
   const handleToggleCompact = useCallback(() => {
-    setIsCompact((prev) => {
-      const next = !prev;
+    setIsCompact((current) => {
+      const next = !current;
       localStorage.setItem(STORAGE_KEY, String(next));
       return next;
     });
@@ -26,7 +29,6 @@ export default function AdminLayout({ children, badges = {} }) {
     <div className={styles.layout} data-compact={isCompact}>
       <div className={styles.sidebar}>
         <AdminSidebar
-          isOpen
           isCompact={isCompact}
           onToggle={handleToggleCompact}
           badges={badges}
@@ -35,11 +37,10 @@ export default function AdminLayout({ children, badges = {} }) {
 
       <div className={styles.mainArea}>
         <AdminHeader
-          isSidebarOpen={!isCompact}
-          onMenuToggle={handleToggleCompact}
+          isSidebarCompact={isCompact}
+          onSidebarCompactToggle={handleToggleCompact}
           badges={badges}
         />
-
         <main className={styles.content}>{children}</main>
       </div>
 

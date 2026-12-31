@@ -1,12 +1,10 @@
-import React, { useState } from "react";
+import React from "react";
 import {
   View,
   Text,
   TouchableOpacity,
-  Alert,
   ScrollView,
   Switch,
-  ActivityIndicator,
   StyleSheet,
   Platform,
 } from "react-native";
@@ -52,10 +50,8 @@ function IconBadge({ name, bgColor }) {
 }
 
 export default function SettingsScreen({ navigation }) {
-  const { deviceId, unpairDevice, removeDeviceFromDashboard } = useDevice();
+  const { deviceId } = useDevice();
   const { isDark, toggleTheme, colors } = useTheme();
-  const [isUnpairing, setIsUnpairing] = useState(false);
-  const [isRemoving, setIsRemoving] = useState(false);
 
   const openStackScreen = (screenName) => {
     const parentNavigation = navigation.getParent?.();
@@ -74,53 +70,6 @@ export default function SettingsScreen({ navigation }) {
     openStackScreen("ParentalControls");
   };
 
-  const handleUnpair = () => {
-    Alert.alert(
-      "Unpair Device",
-      'Are you sure you want to unpair this device?\n\nThe device will remain visible on the web dashboard with an "Unpaired" status. You can re-pair it later.',
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Unpair",
-          style: "destructive",
-          onPress: async () => {
-            setIsUnpairing(true);
-            try {
-              await unpairDevice();
-            } catch (err) {
-              Alert.alert("Error", "Failed to unpair device. Please try again.");
-            } finally {
-              setIsUnpairing(false);
-            }
-          },
-        },
-      ],
-    );
-  };
-
-  const handleRemoveFromDashboard = () => {
-    Alert.alert(
-      "Remove from Dashboard",
-      "Are you sure you want to remove this device from the dashboard?\n\nThis will hide the device from the web dashboard view.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: async () => {
-            setIsRemoving(true);
-            try {
-              await removeDeviceFromDashboard();
-            } catch (err) {
-              Alert.alert("Error", "Failed to remove device. Please try again.");
-            } finally {
-              setIsRemoving(false);
-            }
-          },
-        },
-      ],
-    );
-  };
 
   /** Plain info row (label + value, no press) */
   const InfoRow = ({ icon, iconColor, title, value, isLast = false }) => (
@@ -350,60 +299,6 @@ export default function SettingsScreen({ navigation }) {
             />
           </GlassCard>
 
-          {/* ── Danger Zone ── */}
-          <SectionLabel label="DEVICE MANAGEMENT" />
-          <GlassCard noPadding>
-            <TouchableOpacity
-              style={[
-                setStyles.row,
-                { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.borderLight },
-              ]}
-              onPress={handleUnpair}
-              activeOpacity={0.65}
-              disabled={isUnpairing || isRemoving}
-            >
-              <View style={setStyles.rowLeft}>
-                <IconBadge name="unlink-outline" bgColor="#e6ae12" />
-                <View>
-                  <Text style={[setStyles.rowTitle, { color: '#e6ae12' }]}>
-                    {isUnpairing ? "Unpairing…" : "Unpair Device"}
-                  </Text>
-                  <Text style={[setStyles.rowSubtitle, { color: colors.textMuted }]}>
-                    Device stays on dashboard as Unpaired
-                  </Text>
-                </View>
-              </View>
-              {isUnpairing ? (
-                <ActivityIndicator size="small" color="#e6ae12" />
-              ) : (
-                <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={setStyles.row}
-              onPress={handleRemoveFromDashboard}
-              activeOpacity={0.65}
-              disabled={isUnpairing || isRemoving}
-            >
-              <View style={setStyles.rowLeft}>
-                <IconBadge name="trash-outline" bgColor="#dc323f" />
-                <View>
-                  <Text style={[setStyles.rowTitle, { color: colors.danger }]}>
-                    {isRemoving ? "Deleting..." : "Delete Account"}
-                  </Text>
-                  <Text style={[setStyles.rowSubtitle, { color: colors.textMuted }]}>
-                    Deletes your data from the database
-                  </Text>
-                </View>
-              </View>
-              {isRemoving ? (
-                <ActivityIndicator size="small" color={colors.danger} />
-              ) : (
-                <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
-              )}
-            </TouchableOpacity>
-          </GlassCard>
 
           {/* Footer */}
           <Text style={[setStyles.footer, { color: colors.textMuted }]}>

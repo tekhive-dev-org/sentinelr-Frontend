@@ -1,51 +1,20 @@
-import { createContext, useContext, useState, useEffect, useRef, useCallback } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
-import { API_BASE_URL } from "../config/api";
 import { AUTH_SESSION_EXPIRED_EVENT } from "../utils/apiErrors";
-import { ADMIN_PERMISSIONS } from "../constants/permissions";
+import { hasAdminClaim } from "../utils/authorization";
+import {
+  adminAuthService,
+  getAuthenticatedUser,
+  getAuthToken,
+} from "../services/adminAuthService";
 
 const AuthContext = createContext();
+const ACCESS_DENIED_MESSAGE = "Only Admin and SuperAdmin accounts can access Sentinelr Admin.";
 
-const AUTH_API = `${API_BASE_URL}/auth`;
-const SESSION_URL = `${AUTH_API}/logged-in-user`;
-
-const IS_DEMO_MODE = !API_BASE_URL;
-
-const ALL_PERMISSIONS = Object.freeze(Object.values(ADMIN_PERMISSIONS));
-
-const DEMO_ADMIN = Object.freeze({
-  id: "demo-admin-001",
-  email: "admin@sentinelr.app",
-  firstName: "Demo",
-  lastName: "Admin",
-  roles: ["admin"],
-  permissions: ALL_PERMISSIONS,
-  adminProfile: {
-    id: "demo-profile-001",
-    roles: ["admin"],
-    permissions: ALL_PERMISSIONS,
-  },
-});
-
-const DEMO_TOKEN = "demo-token-sentinelr-admin";
-
-function parseErrorMessage(data, status, statusText) {
-  if (data && typeof data === "object" && data.message) return data.message;
-  if (typeof data === "string") {
-    if (data.includes("<!DOCTYPE") || data.includes("<html")) {
-      switch (status) {
-        case 400: return "Invalid request.";
-        case 401: return "Invalid credentials.";
-        case 403: return "Access denied.";
-        case 404: return "Service unavailable.";
-        case 429: return "Too many attempts. Please wait.";
-        case 500: case 502: case 503: case 504: return "Server error.";
-        default: return `Request failed. (Error ${status})`;
-      }
-    }
-    if (data.length < 200) return data;
-  }
-  return statusText || `Request failed with status ${status}`;
+function clearStoredAuth() {
+  localStorage.removeItem("token");
+  localStorage.removeItem("user");
+  localStorage.removeItem("adminUser");
 }
 
 export const AuthProvider = ({ children }) => {
@@ -56,225 +25,103 @@ export const AuthProvider = ({ children }) => {
   const [sessionError, setSessionError] = useState("");
   const hasInitialized = useRef(false);
 
-  const fetchDemoSession = useCallback(() => {
-    localStorage.setItem("token", DEMO_TOKEN);
-    localStorage.setItem("adminUser", JSON.stringify(DEMO_ADMIN));
-    setAdminUser(DEMO_ADMIN);
-    setIsSessionVerified(true);
-    setSessionError("");
-    return { success: true, user: DEMO_ADMIN };
+  const rejectSession = useCallback((message) => {
+    clearStoredAuth();
+    setAdminUser(null);
+    setIsSessionVerified(false);
+    setSessionError(message);
   }, []);
 
   const fetchAdminSession = useCallback(async (token) => {
-    if (IS_DEMO_MODE && token === DEMO_TOKEN) {
-      return fetchDemoSession();
+    if (!token) {
+      rejectSession("No active session.");
+      return { success: false, error: "No active session.", status: 401 };
     }
 
     try {
-      const response = await fetch(SESSION_URL, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-          "x-access-token": token,
-        },
-      });
-
-      const contentType = response.headers.get("content-type");
-      let data;
-      if (contentType && contentType.includes("application/json")) {
-        data = await response.json();
-      } else {
-        data = await response.text();
+      const response = await adminAuthService.getSession(token);
+      const user = getAuthenticatedUser(response);
+      if (!hasAdminClaim(user)) {
+        rejectSession(ACCESS_DENIED_MESSAGE);
+        return { success: false, error: ACCESS_DENIED_MESSAGE, status: 403 };
       }
 
-      if (!response.ok) {
-        const status = response.status;
-        const message = parseErrorMessage(data, status, response.statusText);
-        if (status === 401) {
-          localStorage.removeItem("token");
-          localStorage.removeItem("adminUser");
-          setAdminUser(null);
-          setIsSessionVerified(false);
-          setSessionError("Your session has expired. Please sign in again.");
-          router.replace("/login");
-          return { success: false, error: message, status };
-        }
-        throw Object.assign(new Error(message), { status });
-      }
-
-      const responseUser = data.user || data;
-      const verifiedUser = {
-        ...responseUser,
-        roles: data.roles || data.adminProfile?.roles || responseUser.roles,
-        permissions: data.permissions || data.adminProfile?.permissions || responseUser.permissions,
-        adminProfile: data.adminProfile || responseUser.adminProfile,
-        session: data.session || responseUser.session,
-      };
-
-      localStorage.setItem("adminUser", JSON.stringify(verifiedUser));
-      setAdminUser(verifiedUser);
+      localStorage.setItem("user", JSON.stringify(user));
+      setAdminUser(user);
       setIsSessionVerified(true);
       setSessionError("");
-      return { success: true, user: verifiedUser };
+      return { success: true, user };
     } catch (error) {
-      setSessionError(error.message || "Unable to verify your admin session.");
-      return { success: false, error: error.message, status: error.status };
+      const message = error.status === 403 ? ACCESS_DENIED_MESSAGE : error.message;
+      rejectSession(message || "Unable to verify your admin session.");
+      return { success: false, error: message, status: error.status };
     }
-  }, [router, fetchDemoSession]);
+  }, [rejectSession]);
 
   useEffect(() => {
     if (hasInitialized.current) return;
     hasInitialized.current = true;
 
-    const init = async () => {
-      if (typeof window === "undefined") return;
-
+    const initialize = async () => {
       const token = localStorage.getItem("token");
-      if (token) {
-        const result = await fetchAdminSession(token);
-        if (!result.success) {
-          const storedUser = localStorage.getItem("adminUser");
-          if (storedUser) {
-            try {
-              const parsed = JSON.parse(storedUser);
-              setAdminUser(parsed);
-              if (IS_DEMO_MODE && token === DEMO_TOKEN) {
-                setIsSessionVerified(true);
-                setSessionError("");
-              }
-            } catch {
-              localStorage.removeItem("adminUser");
-              setAdminUser(null);
-            }
-          }
-        }
-      }
-
+      if (token) await fetchAdminSession(token);
       setIsLoading(false);
     };
 
-    init();
+    initialize();
   }, [fetchAdminSession]);
 
   useEffect(() => {
     const handleExpired = () => {
-      setAdminUser(null);
-      setIsSessionVerified(false);
-      setSessionError("Your session expired. Please sign in again.");
-      localStorage.removeItem("token");
-      localStorage.removeItem("adminUser");
+      rejectSession("Your session expired. Please sign in again.");
       router.replace("/login");
     };
-
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, handleExpired);
     return () => window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, handleExpired);
-  }, [router]);
+  }, [rejectSession, router]);
 
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     setIsLoading(true);
     setIsSessionVerified(false);
     setSessionError("");
-
-    if (IS_DEMO_MODE) {
-      try {
-        if (!email.trim() || !password.trim()) {
-          return { success: false, error: "Please enter your email and password." };
-        }
-
-        const isDemoEmail = email.trim().toLowerCase() === DEMO_ADMIN.email;
-
-        if (!isDemoEmail) {
-          return { success: false, error: "Demo mode is active. Use admin@sentinelr.com to sign in." };
-        }
-
-        localStorage.setItem("token", DEMO_TOKEN);
-        const sessionResult = fetchDemoSession();
-
-        if (!sessionResult.success) {
-          return { success: false, error: sessionResult.error };
-        }
-
-        return { success: true };
-      } catch (error) {
-        localStorage.removeItem("token");
-        return { success: false, error: error.message };
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
     try {
-      const response = await fetch(`${AUTH_API}/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
+      const loginResponse = await adminAuthService.login(email, password);
+      const token = getAuthToken(loginResponse);
+      if (!token) throw new Error("The login response did not include an access token.");
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Login failed.");
-      }
-
-      const token = data.token;
-      if (token) {
-        localStorage.setItem("token", token);
-      }
-
+      localStorage.setItem("token", token);
       const sessionResult = await fetchAdminSession(token);
-
-      if (!sessionResult.success) {
-        setAdminUser(data.user || data);
-        setSessionError("Session verification failed after login.");
-        return { success: false, error: sessionResult.error };
-      }
-
-      return { success: true };
+      if (!sessionResult.success) return sessionResult;
+      return { success: true, user: sessionResult.user };
     } catch (error) {
-      localStorage.removeItem("token");
-      return { success: false, error: error.message };
+      const message = error.status === 403 ? ACCESS_DENIED_MESSAGE : error.message;
+      rejectSession(message || "Login failed.");
+      return { success: false, error: message };
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [fetchAdminSession, rejectSession]);
 
-  const logout = () => {
-    setAdminUser(null);
-    setIsSessionVerified(false);
-    setSessionError("");
-    localStorage.removeItem("token");
-    localStorage.removeItem("adminUser");
+  const logout = useCallback(() => {
+    rejectSession("");
     router.replace("/login");
-  };
+  }, [rejectSession, router]);
 
-  const refreshSession = async () => {
+  const refreshSession = useCallback(async () => {
     const token = localStorage.getItem("token");
-    if (!token) {
-      setIsSessionVerified(false);
-      setSessionError("No active session.");
-      return { success: false };
-    }
-
-    if (IS_DEMO_MODE && token === DEMO_TOKEN) {
-      return fetchDemoSession();
-    }
-
     return fetchAdminSession(token);
-  };
+  }, [fetchAdminSession]);
 
   return (
-    <AuthContext.Provider
-      value={{
-        adminUser,
-        isLoading,
-        isSessionVerified,
-        sessionError,
-        login,
-        logout,
-        refreshSession,
-      }}
-    >
+    <AuthContext.Provider value={{
+      adminUser,
+      isLoading,
+      isSessionVerified,
+      sessionError,
+      login,
+      logout,
+      refreshSession,
+    }}>
       {children}
     </AuthContext.Provider>
   );

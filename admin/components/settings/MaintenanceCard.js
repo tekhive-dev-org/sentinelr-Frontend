@@ -1,141 +1,57 @@
-import { useState } from "react";
 import BuildOutlinedIcon from "@mui/icons-material/BuildOutlined";
-import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
 import PowerSettingsNewOutlinedIcon from "@mui/icons-material/PowerSettingsNewOutlined";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import styles from "./MaintenanceCard.module.css";
-import { formatDate } from "../../utils/settingsAdapters";
 
-export default function MaintenanceCard({
-  settings = null,
-  onToggle,
-  isToggling = false,
-  canManage = false,
-}) {
-  const [showConfirm, setShowConfirm] = useState(false);
+function formatTimestamp(value) {
+  if (!value) return null;
+  return new Date(value).toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
 
-  const maintenanceSetting = settings?.find((s) => s.key === "maintenance_mode");
-  const isActive = maintenanceSetting?.value === true;
-
-  const lastEditor = maintenanceSetting?.lastEditor;
-  const lastUpdated = maintenanceSetting?.lastUpdated;
-
-  const handleToggleClick = () => {
-    if (isActive) {
-      onToggle?.(false);
-      setShowConfirm(false);
-    } else {
-      setShowConfirm(true);
-    }
-  };
-
-  const handleConfirmEnable = () => {
-    onToggle?.(true);
-    setShowConfirm(false);
-  };
-
-  const handleCancel = () => {
-    setShowConfirm(false);
-  };
-
+export default function MaintenanceCard({ onCommand, isSubmitting = false, canManage = false, lastAction = null }) {
   return (
-    <section
-      className={`${styles.card} ${isActive ? styles.cardActive : ""}`}
-      aria-labelledby="maintenance-title"
-    >
-      <div className={styles.header}>
-        <span className={styles.headerIcon} aria-hidden="true">
-          <BuildOutlinedIcon fontSize="inherit" />
-        </span>
+    <section className={styles.card} aria-labelledby="maintenance-title">
+      <header className={styles.header}>
+        <span className={styles.headerIcon} aria-hidden="true"><BuildOutlinedIcon fontSize="inherit" /></span>
         <div>
-          <h2 id="maintenance-title" className={styles.title}>
-            Maintenance Mode
-          </h2>
-          <p className={styles.subtitle}>Platform-wide maintenance control</p>
+          <h2 id="maintenance-title" className={styles.title}>Maintenance command</h2>
+          <p className={styles.subtitle}>Send an enable or disable instruction to the backend.</p>
         </div>
-      </div>
+      </header>
 
       <div className={styles.body}>
-        <div className={styles.statusRow}>
-          <span className={styles.statusLabel}>Current status</span>
-          <span
-            className={`${styles.statusPill} ${
-              isActive ? styles.statusActive : styles.statusInactive
-            }`}
-          >
-            {isActive ? "Active" : "Inactive"}
-          </span>
+        <div className={styles.writeOnlyNotice}>
+          <strong>Write-only control</strong>
+          <p>The API does not provide the current server maintenance state. These controls send commands only and must not be read as a live status indicator.</p>
         </div>
 
-        {!canManage ? (
-          <div className={styles.restrictedBanner}>
-            <LockOutlinedIcon className={styles.restrictedIcon} />
-            <span>
-              You do not have permission to toggle maintenance mode.
-            </span>
+        {lastAction ? (
+          <div className={styles.lastAction} role="status">
+            <span>Last action in this browser session</span>
+            <strong>{lastAction.enabled ? "Enable" : "Disable"} command sent</strong>
+            <time dateTime={lastAction.at}>{formatTimestamp(lastAction.at)}</time>
           </div>
-        ) : showConfirm ? (
-          <div className={styles.confirmBox}>
-            <WarningAmberOutlinedIcon className={styles.confirmIcon} />
-            <div>
-              <p className={styles.confirmTitle}>Enable maintenance mode?</p>
-              <p className={styles.warningText}>
-                Users will see a maintenance banner. Admins can still access the
-                platform.
-              </p>
-              <div className={styles.confirmActions}>
-                <button
-                  type="button"
-                  className={styles.confirmButton}
-                  onClick={handleConfirmEnable}
-                  disabled={isToggling}
-                >
-                  <PowerSettingsNewOutlinedIcon className={styles.buttonIcon} />
-                  {isToggling ? "Enabling…" : "Yes, enable"}
-                </button>
-                <button
-                  type="button"
-                  className={styles.cancelButton}
-                  onClick={handleCancel}
-                  disabled={isToggling}
-                >
-                  Cancel
-                </button>
-              </div>
+        ) : (
+          <p className={styles.noAction}>No maintenance command has been sent in this browser session.</p>
+        )}
+
+        {!canManage ? (
+          <div className={styles.restrictedBanner}><LockOutlinedIcon className={styles.restrictedIcon} /><span>Maintenance commands require the settings management permission.</span></div>
+        ) : (
+          <div className={styles.commandGrid}>
+            <div className={styles.commandPanel}>
+              <div><h3>Enable maintenance</h3><p>Ask the backend to place the platform into maintenance mode.</p></div>
+              <button type="button" className={styles.enableButton} onClick={() => onCommand(true)} disabled={isSubmitting}><PowerSettingsNewOutlinedIcon className={styles.buttonIcon} />Enable</button>
+            </div>
+            <div className={styles.commandPanel}>
+              <div><h3>Disable maintenance</h3><p>Ask the backend to restore normal platform access.</p></div>
+              <button type="button" className={styles.disableButton} onClick={() => onCommand(false)} disabled={isSubmitting}><PowerSettingsNewOutlinedIcon className={styles.buttonIcon} />Disable</button>
             </div>
           </div>
-        ) : null}
-
-        {canManage && !showConfirm ? (
-          <button
-            type="button"
-            className={`${styles.toggleButton} ${
-              isActive ? styles.toggleButtonDanger : ""
-            }`}
-            onClick={handleToggleClick}
-            disabled={isToggling}
-          >
-            <PowerSettingsNewOutlinedIcon className={styles.buttonIcon} />
-            {isToggling
-              ? "Toggling…"
-              : isActive
-                ? "Disable maintenance mode"
-                : "Enable maintenance mode"}
-          </button>
-        ) : null}
-      </div>
-
-      <div className={styles.footer}>
-        <p className={styles.warningText}>
-          Users will see a maintenance banner. Admins can still access the
-          platform.
-        </p>
-        {lastEditor && lastEditor !== "-" ? (
-          <p className={styles.meta}>
-            Last toggled by <strong>{lastEditor}</strong>
-            {lastUpdated ? ` — ${formatDate(lastUpdated)}` : ""}
-          </p>
-        ) : null}
+        )}
       </div>
     </section>
   );

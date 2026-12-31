@@ -1,78 +1,68 @@
-import { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/router";
+import { useCallback, useEffect, useState } from "react";
 import { adminDevicesService } from "../services/adminDevicesService";
 import { normalizeDevice } from "../utils/deviceAdapters";
 
-export default function useDevices() {
-  const router = useRouter();
+const REFRESH_INTERVAL_MS = 30000;
 
+export default function useDevices() {
   const [devices, setDevices] = useState([]);
   const [totalDevices, setTotalDevices] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [refreshError, setRefreshError] = useState(null);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
-  const page = parseInt(router.query.page, 10) || 1;
-  const limit = parseInt(router.query.limit, 10) || 20;
-  const search = router.query.search || "";
-  const status = router.query.status || "";
-  const platform = router.query.platform || "";
-  const pairingState = router.query.pairingState || "";
-  const sortBy = router.query.sortBy || "";
-  const sortOrder = router.query.sortOrder || "";
-
-  const fetchDevices = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const params = { page, limit };
-      if (search) params.search = search;
-      if (status) params.status = status;
-      if (platform) params.platform = platform;
-      if (pairingState) params.pairingState = pairingState;
-      if (sortBy) params.sortBy = sortBy;
-      if (sortOrder) params.sortOrder = sortOrder;
-
-      const response = await adminDevicesService.getDevices(params);
-      const normalized = (response.devices || []).map(normalizeDevice).filter(Boolean);
-      setDevices(normalized);
-      setTotalDevices(response.total ?? normalized.length);
-      setTotalPages(response.totalPages ?? Math.ceil(normalized.length / limit));
-    } catch (err) {
-      setError(err.message || "Failed to fetch devices");
-      setDevices([]);
-      setTotalDevices(0);
-      setTotalPages(0);
-    } finally {
-      setIsLoading(false);
+  const fetchDevices = useCallback(async ({ background = false } = {}) => {
+    if (background) {
+      setIsRefreshing(true);
+      setRefreshError(null);
+    } else {
+      setIsLoading(true);
+      setError(null);
     }
-  }, [page, limit, search, status, platform, pairingState, sortBy, sortOrder]);
+
+    try {
+      const response = await adminDevicesService.getDevices();
+      const collection = response?.devices || response?.items || [];
+      const normalized = (Array.isArray(collection) ? collection : [])
+        .map(normalizeDevice)
+        .filter(Boolean);
+      setDevices(normalized);
+      setTotalDevices(response?.total ?? response?.totalCount ?? normalized.length);
+      setLastUpdated(new Date());
+      if (!background) setError(null);
+    } catch (requestError) {
+      const message = requestError.message || "Failed to load devices.";
+      if (background) {
+        setRefreshError(message);
+      } else {
+        setError(message);
+        setDevices([]);
+        setTotalDevices(0);
+      }
+    } finally {
+      if (background) setIsRefreshing(false);
+      else setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (router.isReady) fetchDevices();
-  }, [router.isReady, fetchDevices]);
-
-  const setPage = useCallback((p) => {
-    router.push({ pathname: router.pathname, query: { ...router.query, page: p } }, undefined, { shallow: true });
-  }, [router]);
-
-  const setSearch = useCallback((s) => {
-    router.push({ pathname: router.pathname, query: { ...router.query, search: s || undefined, page: undefined } }, undefined, { shallow: true });
-  }, [router]);
-
-  const setFilter = useCallback((key, value) => {
-    router.push({ pathname: router.pathname, query: { ...router.query, [key]: value || undefined, page: undefined } }, undefined, { shallow: true });
-  }, [router]);
-
-  const setSort = useCallback((by, order) => {
-    router.push({ pathname: router.pathname, query: { ...router.query, sortBy: by, sortOrder: order, page: undefined } }, undefined, { shallow: true });
-  }, [router]);
-
-  const retry = useCallback(() => fetchDevices(), [fetchDevices]);
+    fetchDevices();
+    const intervalId = window.setInterval(() => {
+      fetchDevices({ background: true });
+    }, REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(intervalId);
+  }, [fetchDevices]);
 
   return {
-    devices, totalDevices, totalPages, isLoading, error,
-    page, search, status, platform, pairingState, sortBy, sortOrder,
-    setPage, setSearch, setFilter, setSort, retry,
+    devices,
+    totalDevices,
+    isLoading,
+    isRefreshing,
+    error,
+    refreshError,
+    lastUpdated,
+    retry: fetchDevices,
   };
 }

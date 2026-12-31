@@ -1,58 +1,90 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import AdminRouteGuard from "../../../components/shared/AdminRouteGuard";
 import AdminLayout from "../../../components/layout/AdminLayout";
 import { ADMIN_PERMISSIONS } from "../../../constants/permissions";
-import { useAdminAuth } from "../../../context/AuthContext";
 import useSubscriptions from "../../../hooks/useSubscriptions";
 import { adminSubscriptionsService } from "../../../services/adminSubscriptionsService";
-import SubscriptionStats from "../../../components/subscriptions/SubscriptionStats";
-import SubscriptionsToolbar from "../../../components/subscriptions/SubscriptionsToolbar";
-import SubscriptionsTable from "../../../components/subscriptions/SubscriptionsTable";
-import SubscriptionsMobileCards from "../../../components/subscriptions/SubscriptionsMobileCards";
+import { normalizeSubscriptionStats } from "../../../utils/subscriptionAdapters";
+import {
+  SubscriptionStats,
+  SubscriptionsToolbar,
+  SubscriptionsTable,
+  SubscriptionsMobileCards,
+} from "../../../components/subscriptions";
 import UsersPagination from "../../../components/users/UsersPagination";
 import styles from "./subscriptions.module.css";
 
 export default function SubscriptionsPage() {
   const router = useRouter();
-  const { adminUser } = useAdminAuth();
-  const canManage = adminUser?.permissions?.includes(ADMIN_PERMISSIONS.SUBSCRIPTIONS_MANAGE) || false;
-
   const {
-    subscriptions, totalSubscriptions, totalPages, isLoading, error,
-    page, search, status, plan, billingPeriod, sortBy, sortOrder,
-    setPage, setSearch, setFilter, setSort, retry,
+    subscriptions,
+    totalSubscriptions,
+    totalPages,
+    isLoading,
+    error,
+    page,
+    status,
+    planId,
+    setPage,
+    setFilter,
+    retry,
   } = useSubscriptions();
 
-  const [stats, setStats] = useState(null);
+  const [stats, setStats] = useState([]);
   const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState(false);
 
-  useEffect(() => {
-    adminSubscriptionsService.getSubscriptionStats()
-      .then(setStats).catch(() => setStats(null)).finally(() => setStatsLoading(false));
+  const loadStats = useCallback(async () => {
+    setStatsLoading(true);
+    setStatsError(false);
+    try {
+      const response = await adminSubscriptionsService.getSubscriptionStats();
+      setStats(normalizeSubscriptionStats(response));
+    } catch {
+      setStats([]);
+      setStatsError(true);
+    } finally {
+      setStatsLoading(false);
+    }
   }, []);
 
-  const handleClick = useCallback((sub) => { router.push(`/dashboard/subscriptions/${sub.id}`); }, [router]);
-  const filters = { status, plan, billingPeriod };
+  useEffect(() => { loadStats(); }, [loadStats]);
+
+  const plans = useMemo(() => {
+    const availablePlans = new Map();
+    subscriptions.forEach((subscription) => {
+      if (subscription.planId) availablePlans.set(String(subscription.planId), subscription.planName);
+    });
+    if (planId && !availablePlans.has(String(planId))) availablePlans.set(String(planId), "Selected plan");
+    return Array.from(availablePlans, ([id, name]) => ({ id, name }));
+  }, [planId, subscriptions]);
+
+  const handleSubscriptionClick = useCallback((subscription) => {
+    router.push(`/dashboard/subscriptions/${subscription.id}`);
+  }, [router]);
 
   return (
     <AdminRouteGuard permissions={[ADMIN_PERMISSIONS.SUBSCRIPTIONS_VIEW]}>
       <AdminLayout>
-        <div className={styles.page}>
-          <div className={styles.pageHeader}>
+        <main className={styles.page}>
+          <header className={styles.pageHeader}>
             <div>
-              <h1 className={styles.title}>Subscriptions &amp; Payments</h1>
-              <p className={styles.subtitle}>Manage plans, billing, and payment history</p>
+              <h1 className={styles.title}>Subscriptions</h1>
+              <p className={styles.subtitle}>Review subscriptions and perform documented administrative operations.</p>
             </div>
-          </div>
-          <SubscriptionStats stats={stats} isLoading={statsLoading} />
-          <SubscriptionsToolbar search={search} onSearchChange={setSearch} filters={filters} onFilterChange={setFilter} totalSubscriptions={totalSubscriptions} />
-          <div className={styles.tableSection}>
-            <SubscriptionsTable subscriptions={subscriptions} isLoading={isLoading} error={error} onSort={setSort} sortBy={sortBy} sortOrder={sortOrder} onSubscriptionClick={handleClick} />
-            <SubscriptionsMobileCards subscriptions={subscriptions} isLoading={isLoading} error={error} onSubscriptionClick={handleClick} />
-          </div>
-          <UsersPagination page={page} totalPages={totalPages} onPageChange={setPage} />
-        </div>
+          </header>
+
+          <SubscriptionStats stats={stats} isLoading={statsLoading} error={statsError} onRetry={loadStats} />
+          <SubscriptionsToolbar status={status} planId={planId} plans={plans} onFilterChange={setFilter} totalSubscriptions={totalSubscriptions} />
+
+          <section className={styles.tableSection} aria-label="Subscriptions">
+            <SubscriptionsTable subscriptions={subscriptions} isLoading={isLoading} error={error} onRetry={retry} onSubscriptionClick={handleSubscriptionClick} />
+            <SubscriptionsMobileCards subscriptions={subscriptions} isLoading={isLoading} error={error} onRetry={retry} onSubscriptionClick={handleSubscriptionClick} />
+          </section>
+
+          {!error && totalPages > 1 ? <UsersPagination page={page} totalPages={totalPages} onPageChange={setPage} /> : null}
+        </main>
       </AdminLayout>
     </AdminRouteGuard>
   );

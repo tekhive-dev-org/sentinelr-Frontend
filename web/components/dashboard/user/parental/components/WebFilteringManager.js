@@ -13,12 +13,15 @@ export default function WebFilteringManager({
   setNewSiteUrl = () => {},
   siteSearch = '',
   setSiteSearch = () => {},
+  isWebFilteringPending = false,
+  pendingSite = null,
+  handleToggleWebFiltering = () => {},
   handleAddSite = () => {},
   handleRemoveSite = () => {},
 }) {
   if (!webFilter) return null;
 
-  const blockedSites = webFilter.blockedSites || [];
+  const blockedSites = webFilter.blockedSites || webFilter.blockedWebsites || [];
   const filteredSites = blockedSites.filter(s =>
     s.toLowerCase().includes(siteSearch.toLowerCase())
   );
@@ -32,10 +35,34 @@ export default function WebFilteringManager({
           </span>
           Web Filtering
         </span>
-        <button className={styles.addWebsiteBtn} onClick={() => setShowAddSite(!showAddSite)}>
-          {showAddSite ? 'Cancel' : 'Block Website'}
+        <label className={`${styles.toggleSwitch} ${isWebFilteringPending ? styles.togglePending : ''}`}>
+          <input
+            type="checkbox"
+            className={styles.toggleInput}
+            checked={Boolean(webFilter.enabled)}
+            disabled={isWebFilteringPending}
+            aria-label="Enable website blocking"
+            onChange={handleToggleWebFiltering}
+          />
+          <span className={styles.toggleSlider} />
+        </label>
+      </div>
+
+      <div className={styles.webFilterIntro}>
+        <span>
+          {webFilter.enabled ? 'Website blocking is active.' : 'Website rules are saved but not enforced.'}
+        </span>
+        <button
+          type="button"
+          className={styles.addWebsiteBtn}
+          onClick={() => setShowAddSite(!showAddSite)}
+        >
+          {showAddSite ? 'Cancel' : 'Add website'}
         </button>
       </div>
+      <p className={styles.capabilityNote}>
+        Applies to supported Android browsers when Sentinelr Accessibility monitoring is enabled.
+      </p>
 
       {showAddSite && (
         <form className={styles.addSiteForm} onSubmit={handleAddSite}>
@@ -43,9 +70,12 @@ export default function WebFilteringManager({
             className={styles.addSiteInput}
             placeholder="e.g. facebook.com"
             value={newSiteUrl}
+            disabled={Boolean(pendingSite)}
             onChange={(e) => setNewSiteUrl(e.target.value)}
           />
-          <button className={styles.addSiteSubmit} type="submit">Block</button>
+          <button className={styles.addSiteSubmit} type="submit" disabled={Boolean(pendingSite)}>
+            {pendingSite ? 'Saving…' : 'Block'}
+          </button>
         </form>
       )}
 
@@ -77,6 +107,7 @@ export default function WebFilteringManager({
               </div>
               <button
                 className={styles.removeSiteBtn}
+                disabled={pendingSite === site}
                 onClick={() => handleRemoveSite(site)}
                 title="Remove"
               >

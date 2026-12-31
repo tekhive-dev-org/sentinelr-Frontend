@@ -1,27 +1,9 @@
-.page {
-  @apply space-y-5;
-}
-
-.pageHeader {
-  @apply flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between;
-}
-
-.title {
-  @apply font-heading text-2xl font-bold text-slate-900;
-}
-
-.subtitle {
-  @apply text-sm text-slate-500;
-}
-
-.liveIndicator {
-  @apply inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700;
-}
-
-.liveDot {
-  @apply h-2 w-2 animate-pulse rounded-full bg-red-500;
-}
-
-.tableSection {
-  @apply overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm;
-}
+.page { @apply space-y-5; }
+.pageHeader { @apply flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between; }
+.eyebrow { @apply mb-1 text-xs font-semibold uppercase tracking-widest text-brand-primary; }
+.title { @apply font-heading text-2xl font-bold text-slate-900; }
+.subtitle { @apply mt-1 text-sm text-slate-500; }
+.queueState { @apply inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 sm:self-auto; }
+.liveDot { @apply h-2 w-2 rounded-full bg-red-500; }
+.refreshing { @apply border-l border-slate-200 pl-2 font-normal text-slate-400; }
+.tableSection { @apply overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm; }

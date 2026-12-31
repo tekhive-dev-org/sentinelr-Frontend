@@ -1,35 +1,143 @@
+import * as Application from 'expo-application';
 import { Platform } from 'react-native';
 import NativeParentalControls from '../../modules/sentinelr-parental-controls';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function blockedPackagesFromControls(controls) {
-  const explicit = Array.isArray(controls?.appBlocking?.blockedApps)
-    ? controls.appBlocking.blockedApps
-    : [];
-  const overrides = Array.isArray(controls?.appBlocking?.appOverrides)
-    ? controls.appBlocking.appOverrides
-        .filter((item) => item?.isBlocked && item?.packageName)
-        .map((item) => item.packageName)
-    : [];
+const CATEGORY_ALIASES = {
+  social: 'social media',
+  socialmedia: 'social media',
+  game: 'gaming',
+  gaming: 'gaming',
+  entertainment: 'entertainment',
+  productivity: 'productivity',
+  education: 'education',
+  other: 'other',
+};
 
-  return [...new Set([...explicit, ...overrides].filter(Boolean))];
+function normalizeCategory(value) {
+  const normalized = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+  return CATEGORY_ALIASES[normalized] || null;
 }
 
-function toNativePayload(controls) {
-  const screenTime = controls?.screenTimeLimit;
-  const dailyLimit = Number(screenTime?.dailyLimit ?? 0);
-  const usedToday = Number(screenTime?.usedToday ?? 0);
-  const remaining = Number(screenTime?.remaining ?? dailyLimit - usedToday);
+function getPackageName(value) {
+  if (typeof value === 'string') return value.trim();
+  return String(value?.packageName || value?.package || '').trim();
+}
+
+function getEnabledBlockedCategories(controls) {
+  const categories = Array.isArray(controls?.appBlocking?.categoryBlocked)
+    ? controls.appBlocking.categoryBlocked
+    : [];
+
+  return new Set(
+    categories
+      .filter((entry) => {
+        if (typeof entry === 'string') return true;
+        return (
+          entry?.enabled === true ||
+          entry?.isBlocked === true ||
+          entry?.blocked === true
+        );
+      })
+      .map((entry) =>
+        normalizeCategory(
+          typeof entry === 'string'
+            ? entry
+            : entry?.category || entry?.name || entry?.value,
+        ),
+      )
+      .filter(Boolean),
+  );
+}
+
+async function blockedPackagesFromControls(controls) {
+  if (!controls?.appBlocking?.enabled) return [];
+
+  const explicit = Array.isArray(controls?.appBlocking?.blockedApps)
+    ? controls.appBlocking.blockedApps.map(getPackageName)
+    : [];
+  const appOverrides = Array.isArray(controls?.appBlocking?.appOverrides)
+    ? controls.appBlocking.appOverrides
+    : [];
+  const blockedOverrides = appOverrides
+    .filter((item) => item?.isBlocked === true)
+    .map(getPackageName);
+  const allowedOverrides = new Set(
+    appOverrides
+      .filter((item) => item?.isBlocked === false)
+      .map(getPackageName)
+      .filter(Boolean),
+  );
+  const enabledCategories = getEnabledBlockedCategories(controls);
+  let categoryPackages = [];
+
+  if (Platform.OS === 'android' && enabledCategories.size > 0) {
+    const installedApps = await NativeParentalControls.getInstalledApps();
+    categoryPackages = installedApps
+      .filter((app) => enabledCategories.has(normalizeCategory(app?.category)))
+      .map(getPackageName);
+  }
+
+  const ownPackageName = String(
+    Application.applicationId || 'com.techhive.sentinelr',
+  ).toLowerCase();
+
+  return [
+    ...new Set(
+      [...explicit, ...blockedOverrides, ...categoryPackages]
+        .map((packageName) => packageName.trim())
+        .filter(
+          (packageName) =>
+            packageName &&
+            packageName.toLowerCase() !== ownPackageName &&
+            !allowedOverrides.has(packageName),
+        ),
+    ),
+  ];
+}
+
+function normalizeBlockedDomains(controls) {
+  const webFiltering = controls?.webFiltering || {};
+  const entries =
+    webFiltering.blockedSites ?? webFiltering.blockedWebsites ?? [];
+  if (!Array.isArray(entries)) return [];
+
+  return [...new Set(
+    entries
+      .map((entry) => {
+        const value = String(entry?.url || entry?.domain || entry || '').trim();
+        if (!value) return null;
+        try {
+          const parsed = new URL(
+            /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`,
+          );
+          return parsed.hostname.toLowerCase().replace(/\.$/, '');
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean),
+  )];
+}
+
+async function toNativePayload(controls) {
+  const webFiltering = controls?.webFiltering || {};
 
   return {
     monitoringEnabled: !!controls?.isMonitoring,
-    quickPauseEnabled: !!controls?.quickPause?.isDeviceFrozen,
-    bedtimeEnabled: !!controls?.bedtime?.enabled,
-    bedtimeStart: controls?.bedtime?.startTime ?? null,
-    bedtimeEnd: controls?.bedtime?.endTime ?? null,
-    screenTimeExpired: !!screenTime?.enabled && (remaining <= 0 || (dailyLimit > 0 && usedToday >= dailyLimit)),
-    blockedPackages: blockedPackagesFromControls(controls),
+    quickPauseEnabled: false,
+    bedtimeEnabled: false,
+    bedtimeStart: null,
+    bedtimeEnd: null,
+    screenTimeExpired: false,
+    appBlockingEnabled: !!controls?.appBlocking?.enabled,
+    blockedPackages: await blockedPackagesFromControls(controls),
+    webFilteringEnabled: !!webFiltering.enabled,
+    blockedDomains: normalizeBlockedDomains(controls),
     syncedAt: Date.now(),
   };
 }
@@ -83,7 +191,7 @@ export function openEnforcementSettings() {
 
 export async function applyNativeControls(controls) {
   if (!isNativeEnforcementAvailable()) return false;
-  return NativeParentalControls.applyControls(toNativePayload(controls));
+  return NativeParentalControls.applyControls(await toNativePayload(controls));
 }
 
 export async function clearNativeControls() {

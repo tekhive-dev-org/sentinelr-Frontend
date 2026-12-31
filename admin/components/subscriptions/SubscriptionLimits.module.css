@@ -46,6 +46,10 @@
   @apply text-xs text-red-500;
 }
 
+.entitlementValue {
+  @apply text-xs text-slate-500;
+}
+
 .empty {
   @apply py-4 text-center text-sm text-slate-400;
 }

@@ -1,86 +1,137 @@
-export function normalizeSubscription(raw) {
-  if (!raw) return null;
-  return {
-    id: raw.id || raw.subscriptionId,
-    userName: raw.userName || raw.user?.userName || "Unknown",
-    userId: raw.userId || raw.user?.id,
-    email: raw.email || raw.user?.email || "-",
-    planName: raw.planName || raw.plan?.name || "Unknown Plan",
-    planId: raw.planId || raw.plan?.id,
-    status: normalizeStatus(raw.status),
-    statusType: raw.status || "active",
-    billingPeriod: raw.billingPeriod || "monthly",
-    currency: raw.currency || "USD",
-    amount: raw.amount ?? null,
-    startedAt: raw.startedAt || raw.createdAt,
-    currentPeriodEnd: raw.currentPeriodEnd || raw.renewalDate,
-    trialEndsAt: raw.trialEndsAt || null,
-    cancelledAt: raw.cancelledAt || null,
-    provider: raw.provider || raw.paymentProvider || null,
-    providerReference: maskProviderRef(raw.providerReference || raw.paymentMethodId),
-    lastPaymentAt: raw.lastPaymentAt || null,
-    lastPaymentAmount: raw.lastPaymentAmount ?? null,
-    failedPaymentCount: raw.failedPaymentCount ?? 0,
-    deviceLimit: raw.deviceLimit ?? null,
-    memberLimit: raw.memberLimit ?? null,
-    raw,
-  };
+const STATUS_LABELS = Object.freeze({
+  active: "Active",
+  trialing: "Trialing",
+  past_due: "Past due",
+  cancelled: "Cancelled",
+  expired: "Expired",
+  paused: "Paused",
+});
+
+const STATUS_ALIASES = Object.freeze({
+  trial: "trialing",
+  pastdue: "past_due",
+  "past-due": "past_due",
+  canceled: "cancelled",
+});
+
+export const SUBSCRIPTION_STATUS_OPTIONS = Object.freeze([
+  { value: "active", label: "Active" },
+  { value: "trialing", label: "Trialing" },
+  { value: "past_due", label: "Past due" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "expired", label: "Expired" },
+]);
+
+export const BILLING_CYCLE_OPTIONS = Object.freeze([
+  { value: "monthly", label: "Monthly" },
+  { value: "annual", label: "Annual" },
+]);
+
+export function normalizeStatus(status) {
+  if (!status) return "unknown";
+  const key = String(status).trim().toLowerCase().replace(/\s+/g, "_");
+  return STATUS_ALIASES[key] || key;
 }
 
-function normalizeStatus(status) {
-  if (!status) return "Unknown";
-  const s = String(status).toLowerCase();
-  if (s === "active") return "Active";
-  if (s === "trialing") return "Trial";
-  if (s === "past_due" || s === "past-due") return "Past Due";
-  if (s === "cancelled" || s === "canceled") return "Cancelled";
-  if (s === "expired") return "Expired";
-  if (s === "paused") return "Paused";
-  return status;
+export function getStatusLabel(status) {
+  const normalized = normalizeStatus(status);
+  return STATUS_LABELS[normalized] || String(status || "Unknown");
 }
 
 export function getStatusType(status) {
-  if (!status) return "unknown";
-  const s = String(status).toLowerCase();
-  if (s === "active") return "active";
-  if (s === "trialing") return "trial";
-  if (s === "past_due" || s === "past-due") return "pastDue";
-  if (s === "cancelled" || s === "canceled") return "cancelled";
-  if (s === "expired") return "expired";
-  if (s === "paused") return "paused";
-  return "unknown";
+  const normalized = normalizeStatus(status);
+  if (normalized === "past_due") return "pastDue";
+  return STATUS_LABELS[normalized] ? normalized : "unknown";
+}
+
+export function normalizeSubscription(raw) {
+  if (!raw) return null;
+
+  const user = raw.user || raw.subscriber || {};
+  const plan = raw.plan || {};
+  const status = normalizeStatus(raw.status);
+  const currentPeriodEnd = raw.currentPeriodEnd || raw.renewalDate || raw.renewsAt || null;
+  const startedAt = raw.startedAt || raw.startedOn || raw.createdAt || null;
+  const trialEndsAt = raw.trialEndsAt || raw.trialEndsOn || null;
+
+  return {
+    ...raw,
+    id: raw.id || raw.subscriptionId,
+    userId: raw.userId || raw.subscriberId || user.id || null,
+    subscriberId: raw.userId || raw.subscriberId || user.id || null,
+    userName: raw.userName || raw.subscriberName || user.userName || user.name || "Unknown subscriber",
+    subscriberName: raw.userName || raw.subscriberName || user.userName || user.name || "Unknown subscriber",
+    email: raw.email || user.email || "",
+    planId: raw.planId || plan.id || null,
+    planName: raw.planName || plan.name || "Unknown plan",
+    status,
+    statusLabel: getStatusLabel(status),
+    billingCycle: raw.billingCycle || raw.billingPeriod || null,
+    billingPeriod: raw.billingCycle || raw.billingPeriod || null,
+    currency: raw.currency || "USD",
+    amount: raw.amount ?? null,
+    startedAt,
+    startedOn: startedAt,
+    currentPeriodStart: raw.currentPeriodStart || null,
+    currentPeriodEnd,
+    renewalDate: currentPeriodEnd,
+    trialEndsAt,
+    trialEndsOn: trialEndsAt,
+    cancelledAt: raw.cancelledAt || null,
+    provider: raw.provider || raw.paymentProvider || null,
+    providerReference: maskProviderRef(raw.providerReference || raw.paymentMethodId),
+    deviceLimit: raw.deviceLimit ?? null,
+    memberLimit: raw.memberLimit ?? null,
+  };
+}
+
+export function normalizeSubscriptionCollection(response) {
+  const items = response?.subscriptions || response?.items || response?.results || [];
+  return Array.isArray(items) ? items.map(normalizeSubscription).filter(Boolean) : [];
+}
+
+const STAT_DEFINITIONS = Object.freeze([
+  { keys: ["total", "totalSubscriptions"], label: "Total" },
+  { keys: ["active", "activeSubscriptions"], label: "Active" },
+  { keys: ["trialing", "trials", "trialSubscriptions"], label: "Trialing" },
+  { keys: ["pastDue", "past_due", "pastDueSubscriptions"], label: "Past due" },
+  { keys: ["cancelled", "cancelledSubscriptions"], label: "Cancelled" },
+  { keys: ["expired", "expiredSubscriptions"], label: "Expired" },
+]);
+
+export function normalizeSubscriptionStats(response) {
+  const source = response?.stats && typeof response.stats === "object" ? response.stats : response;
+  if (!source || typeof source !== "object") return [];
+
+  return STAT_DEFINITIONS.flatMap(({ keys, label }) => {
+    const key = keys.find((candidate) => Object.prototype.hasOwnProperty.call(source, candidate));
+    if (!key || typeof source[key] !== "number") return [];
+    return [{ key, label, value: source[key] }];
+  });
 }
 
 function maskProviderRef(ref) {
   if (!ref) return null;
-  if (ref.length <= 8) return ref;
-  return `${ref.slice(0, 4)}...${ref.slice(-4)}`;
+  const value = String(ref);
+  if (value.length <= 8) return value;
+  return `${value.slice(0, 4)}...${value.slice(-4)}`;
 }
 
 export function formatDate(value) {
-  if (!value) return "-";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "-";
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }).replace(/\//g, "-");
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 export function formatCurrency(amount, currency = "USD") {
-  if (amount === null || amount === undefined) return "-";
+  if (amount === null || amount === undefined) return "—";
   try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: String(currency).toUpperCase(),
+    }).format(Number(amount));
   } catch {
     return `${currency} ${amount}`;
   }
-}
-
-export function getRenewalLabel(endDate, status) {
-  if (!endDate) return "-";
-  if (status === "cancelled" || status === "expired") return "—";
-  const days = Math.ceil((new Date(endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-  if (days < 0) return "Overdue";
-  if (days === 0) return "Today";
-  if (days === 1) return "Tomorrow";
-  if (days <= 7) return `${days} days`;
-  if (days <= 30) return `${Math.ceil(days / 7)} weeks`;
-  return `${Math.ceil(days / 30)} months`;
 }

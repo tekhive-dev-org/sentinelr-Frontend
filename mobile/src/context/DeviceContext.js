@@ -4,10 +4,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiService } from "../services/api";
 import { heartbeatService } from "../services/heartbeatService";
 import { getSupabase } from "../services/supabaseClient";
-import {
-  applyNativeControls,
-  clearNativeControls,
-} from "../services/androidParentalEnforcement";
+import { clearNativeControls } from "../services/androidParentalEnforcement";
+import { syncNativeParentalControlsFromApi } from "../features/childDevice/services/parentalControlsSyncService";
 import { useDevicesSubscription } from "./RealtimeSubscriptionContext";
 
 const DeviceContext = createContext(null);
@@ -20,6 +18,8 @@ const STORAGE_KEYS = {
   TRACKING_ENABLED: "@sentinelr/tracking_enabled",
   LAST_HEARTBEAT_STATUS: "@sentinelr/last_heartbeat_status",
   LAST_PING_LOCATION: "@sentinelr/last_ping_location",
+  INSTALLED_APPS_FINGERPRINT: "@sentinelr/installed_apps_fingerprint",
+  REGISTERED_PUSH_TOKEN: "@sentinelr/registered_push_token",
 };
 
 export function DeviceProvider({ children }) {
@@ -34,7 +34,6 @@ export function DeviceProvider({ children }) {
   const [connectionStatus, setConnectionStatus] = useState("offline");
   // Last successfully synced parental controls — read by ParentalControlScreen
   const [parentalControls, setParentalControls] = useState(null);
-  const [parentalActivities, setParentalActivities] = useState([]);
   const [parentalSyncError, setParentalSyncError] = useState(null);
   const hasRegisteredAuthHandler = useRef(false);
   const pairCheckInterval = useRef(null);
@@ -43,40 +42,16 @@ export function DeviceProvider({ children }) {
     if (!isPaired) {
       await clearNativeControls();
       setParentalControls(null);
-      setParentalActivities([]);
       setParentalSyncError(null);
       return;
     }
 
     try {
-      const [controlsResult, activityResult] = await Promise.allSettled([
-        apiService.getMyParentalControls(),
-        apiService.getMyParentalActivity(),
-      ]);
-
-      if (activityResult.status === "fulfilled") {
-        setParentalActivities(activityResult.value?.activities || []);
-      } else if (
-        activityResult.reason?.status === 401 ||
-        activityResult.reason?.code === "DEVICE_AUTH_INVALID"
-      ) {
-        setParentalSyncError("auth");
-      }
-
-      if (controlsResult.status === "fulfilled") {
-        const controls = controlsResult.value?.controls || null;
-        setParentalControls(controls);
-        setParentalSyncError(null);
-
-        if (controls) {
-          await applyNativeControls(controls).catch(() => {});
-        } else {
-          await clearNativeControls().catch(() => {});
-        }
-        return;
-      }
-
-      const error = controlsResult.reason;
+      const status = await syncNativeParentalControlsFromApi();
+      const controls = status?.controls || null;
+      setParentalControls(controls);
+      setParentalSyncError(null);
+    } catch (error) {
       if (error?.code === "PARENTAL_CONTROLS_NOT_FOUND" || error?.status === 404) {
         setParentalControls(null);
         setParentalSyncError(null);
@@ -84,17 +59,16 @@ export function DeviceProvider({ children }) {
         return;
       }
 
-      if (error?.status === 401 || error?.code === "DEVICE_AUTH_INVALID") {
-        setParentalSyncError("auth");
+      if (
+        error?.status === 401 ||
+        error?.status === 403 ||
+        error?.code === "DEVICE_AUTH_INVALID"
+      ) {
+        const isTokenValid = await apiService.validateToken();
+        setParentalSyncError(isTokenValid ? "sync" : "auth");
       } else {
         setParentalSyncError("sync");
       }
-    } catch (error) {
-      setParentalSyncError(
-        error?.status === 401 || error?.code === "DEVICE_AUTH_INVALID"
-          ? "auth"
-          : "sync",
-      );
     }
   }, [isPaired]);
 
@@ -147,6 +121,8 @@ export function DeviceProvider({ children }) {
       AsyncStorage.removeItem(STORAGE_KEYS.TRACKING_ENABLED),
       AsyncStorage.removeItem(STORAGE_KEYS.LAST_HEARTBEAT_STATUS),
       AsyncStorage.removeItem(STORAGE_KEYS.LAST_PING_LOCATION),
+      AsyncStorage.removeItem(STORAGE_KEYS.INSTALLED_APPS_FINGERPRINT),
+      AsyncStorage.removeItem(STORAGE_KEYS.REGISTERED_PUSH_TOKEN),
     ]);
     setDeviceId(null);
     setUploadToken(null);
@@ -456,7 +432,6 @@ export function DeviceProvider({ children }) {
 
     // Parental controls (synced via device token + backend; read-only for child device)
     parentalControls,
-    parentalActivities,
     parentalSyncError,
     syncParentalControls,
 

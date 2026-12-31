@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "336724443557",
+    "project_id": "sentinelr-device-rule-sync",
+    "storage_bucket": "sentinelr-device-rule-sync.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:336724443557:android:2bd12e4c24cadd6ef5e84c",
+        "android_client_info": {
+          "package_name": "com.techhive.sentinelr"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCNecPa1SFlM9h3By17vIeXh6AJklpjSkA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

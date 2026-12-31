@@ -1,86 +1,41 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback } from "react";
 import { useRouter } from "next/router";
 import AdminRouteGuard from "../../../components/shared/AdminRouteGuard";
 import AdminLayout from "../../../components/layout/AdminLayout";
 import { ADMIN_PERMISSIONS } from "../../../constants/permissions";
 import useAlerts from "../../../hooks/useAlerts";
-import { adminAlertsService } from "../../../services/adminAlertsService";
-import AlertStats from "../../../components/alerts/AlertStats";
-import AlertsToolbar from "../../../components/alerts/AlertsToolbar";
 import AlertsTable from "../../../components/alerts/AlertsTable";
 import AlertsMobileCards from "../../../components/alerts/AlertsMobileCards";
-import UsersPagination from "../../../components/users/UsersPagination";
 import styles from "./alerts.module.css";
 
 export default function AlertsPage() {
   const router = useRouter();
   const {
-    alerts, totalAlerts, totalPages, isLoading, error, activeCount,
-    page, search, status, severity, source, sortBy, sortOrder,
-    setPage, setSearch, setFilter, setSort, retry,
+    alerts,
+    unreadCount,
+    isLoading,
+    isRefreshing,
+    error,
+    retry,
   } = useAlerts();
 
-  const [stats, setStats] = useState(null);
-  const [statsLoading, setStatsLoading] = useState(true);
-
-  useEffect(() => {
-    adminAlertsService.getAlertStats()
-      .then(setStats)
-      .catch(() => setStats(null))
-      .finally(() => setStatsLoading(false));
-  }, []);
-
   const handleAlertClick = useCallback((alert) => {
-    router.push(`/dashboard/alerts/${alert.id}`);
+    if (alert.id) router.push(`/dashboard/alerts/${alert.id}`);
   }, [router]);
-
-  const filters = { status, severity, source };
 
   return (
     <AdminRouteGuard permissions={[ADMIN_PERMISSIONS.ALERTS_VIEW]}>
-      <AdminLayout badges={{ activeAlerts: activeCount }}>
+      <AdminLayout>
         <div className={styles.page}>
-          <div className={styles.pageHeader}>
-            <div>
-              <h1 className={styles.title}>SOS Incidents</h1>
-              <p className={styles.subtitle}>
-                <span className={styles.liveIndicator}>
-                  <span className={styles.liveDot} />
-                  {activeCount} active {activeCount === 1 ? "incident" : "incidents"}
-                </span>
-              </p>
-            </div>
-          </div>
-
-          <AlertStats stats={stats} isLoading={statsLoading} />
-
-          <AlertsToolbar
-            search={search}
-            onSearchChange={setSearch}
-            filters={filters}
-            onFilterChange={setFilter}
-            totalAlerts={totalAlerts}
-          />
+          <header className={styles.pageHeader}>
+            <div><p className={styles.eyebrow}>Operations</p><h1 className={styles.title}>Incident queue</h1><p className={styles.subtitle}>Review and respond to alerts returned by the admin API.</p></div>
+            <div className={styles.queueState} aria-live="polite"><span className={styles.liveDot} aria-hidden="true" />{isLoading ? "Loading alerts…" : `${unreadCount} unread`}{isRefreshing ? <span className={styles.refreshing}>Refreshing…</span> : null}</div>
+          </header>
 
           <div className={styles.tableSection}>
-            <AlertsTable
-              alerts={alerts}
-              isLoading={isLoading}
-              error={error}
-              onSort={setSort}
-              sortBy={sortBy}
-              sortOrder={sortOrder}
-              onAlertClick={handleAlertClick}
-            />
-            <AlertsMobileCards
-              alerts={alerts}
-              isLoading={isLoading}
-              error={error}
-              onAlertClick={handleAlertClick}
-            />
+            <AlertsTable alerts={alerts} isLoading={isLoading} error={error} onRetry={retry} onAlertClick={handleAlertClick} />
+            <AlertsMobileCards alerts={alerts} isLoading={isLoading} error={error} onRetry={retry} onAlertClick={handleAlertClick} />
           </div>
-
-          <UsersPagination page={page} totalPages={totalPages} onPageChange={setPage} />
         </div>
       </AdminLayout>
     </AdminRouteGuard>

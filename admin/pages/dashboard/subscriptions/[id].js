@@ -1,78 +1,127 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import AdminRouteGuard from "../../../components/shared/AdminRouteGuard";
 import AdminLayout from "../../../components/layout/AdminLayout";
 import { ADMIN_PERMISSIONS } from "../../../constants/permissions";
 import { useAdminAuth } from "../../../context/AuthContext";
 import { adminSubscriptionsService } from "../../../services/adminSubscriptionsService";
+import { normalizeSubscription } from "../../../utils/subscriptionAdapters";
 import {
-  SubscriptionDetailCard, SubscriptionLifecycle, SubscriptionPaymentHistory,
-  SubscriptionInvoices, SubscriptionLimits, SubscriptionActions,
+  SubscriptionActionDialog,
+  SubscriptionActions,
+  SubscriptionDetailCard,
+  SubscriptionInvoices,
+  SubscriptionLifecycle,
+  SubscriptionLimits,
+  SubscriptionPaymentHistory,
 } from "../../../components/subscriptions";
-import { ConfirmActionModal } from "../../../components/users";
 import ArrowBackOutlinedIcon from "@mui/icons-material/ArrowBackOutlined";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import styles from "./detail.module.css";
 
+const SUCCESS_MESSAGES = Object.freeze({
+  "change-plan": "Plan change submitted successfully.",
+  "extend-trial": "Trial extension submitted successfully.",
+  cancel: "Cancellation submitted successfully.",
+  reactivate: "Reactivation submitted successfully.",
+  "apply-manual-entitlement": "Manual entitlement submitted successfully.",
+  "record-offline-payment": "Offline payment recorded successfully.",
+});
+
 export default function SubscriptionDetailPage() {
   const router = useRouter();
-  const { id } = router.query;
+  const id = Array.isArray(router.query.id) ? router.query.id[0] : router.query.id;
   const { adminUser } = useAdminAuth();
   const canManage = adminUser?.permissions?.includes(ADMIN_PERMISSIONS.SUBSCRIPTIONS_MANAGE) || false;
 
-  const [sub, setSub] = useState(null);
+  const [subscription, setSubscription] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [selectedAction, setSelectedAction] = useState(null);
   const [actionLoading, setActionLoading] = useState(null);
-  const [confirmModal, setConfirmModal] = useState({ isOpen: false, title: "", message: "", confirmLabel: "", isDanger: false, requireReason: false, onConfirm: null });
+  const [actionError, setActionError] = useState(null);
+  const [feedback, setFeedback] = useState(null);
 
-  const fetchSub = useCallback(async () => {
+  const fetchSubscription = useCallback(async ({ showLoading = true } = {}) => {
     if (!id) return;
-    setIsLoading(true); setError(null);
-    try { const data = await adminSubscriptionsService.getSubscriptionDetail(id); setSub(data?.subscription || data); }
-    catch (err) { setError(err.message || "Failed to load subscription"); }
-    finally { setIsLoading(false); }
+    if (showLoading) setIsLoading(true);
+    setLoadError(null);
+    try {
+      const response = await adminSubscriptionsService.getSubscriptionDetail(id);
+      setSubscription(normalizeSubscription(response?.subscription || response));
+    } catch (requestError) {
+      setLoadError(requestError.message || "Failed to load the subscription.");
+    } finally {
+      if (showLoading) setIsLoading(false);
+    }
   }, [id]);
-  useEffect(() => { fetchSub(); }, [fetchSub]);
 
-  const perform = async (name, fn) => {
-    setActionLoading(name);
-    try { await fn(); await fetchSub(); } catch (err) { setError(err.message); }
-    finally { setActionLoading(null); }
-  };
-  const open = (cfg) => setConfirmModal({ isOpen: true, ...cfg });
-  const close = () => setConfirmModal((p) => ({ ...p, isOpen: false }));
+  useEffect(() => { fetchSubscription(); }, [fetchSubscription]);
 
-  const handleAction = (name, args) => {
-    if (name === "changePlan") open({ title: "Change plan", message: `Change ${sub?.userName || "this subscriber"} to a different plan?`, confirmLabel: "Change plan", requireReason: true, onConfirm: ({ reason }) => perform("changePlan", () => adminSubscriptionsService.changePlan(id, { newPlanId: args?.planId, reason })) });
-    else if (name === "grantTrial") open({ title: "Grant trial", message: `Grant a trial period?`, confirmLabel: "Grant trial", requireReason: true, onConfirm: ({ reason }) => perform("grantTrial", () => adminSubscriptionsService.grantTrial(id, { durationDays: args?.days || 14, reason })) });
-    else if (name === "extendTrial") open({ title: "Extend trial", message: `Extend the current trial?`, confirmLabel: "Extend trial", requireReason: true, onConfirm: ({ reason }) => perform("extendTrial", () => adminSubscriptionsService.extendTrial(id, { additionalDays: args?.days || 7, reason })) });
-    else if (name === "cancelPeriodEnd") open({ title: "Cancel at period end", message: `Cancel at the end of the current billing period? The subscription will remain active until then.`, confirmLabel: "Cancel at period end", isDanger: true, requireReason: true, onConfirm: ({ reason }) => perform("cancelPeriodEnd", () => adminSubscriptionsService.cancelAtPeriodEnd(id, reason)) });
-    else if (name === "cancelImmediately") open({ title: "Cancel immediately", message: `Immediately cancel this subscription? The subscriber will lose access now. This cannot be easily reversed.`, confirmLabel: "Cancel immediately", isDanger: true, requireReason: true, onConfirm: ({ reason }) => perform("cancelImmediately", () => adminSubscriptionsService.cancelImmediately(id, reason)) });
-    else if (name === "reactivate") open({ title: "Reactivate subscription", message: `Reactivate this subscription?`, confirmLabel: "Reactivate", requireReason: true, onConfirm: ({ reason }) => perform("reactivate", () => adminSubscriptionsService.reactivate(id, reason)) });
-    else if (name === "manualEntitlement") open({ title: "Apply manual entitlement", message: `Grant a manual entitlement?`, confirmLabel: "Apply", requireReason: true, onConfirm: ({ reason }) => perform("manualEntitlement", () => adminSubscriptionsService.applyManualEntitlement(id, { entitlement: args?.entitlement, reason, expiryDate: args?.expiryDate })) });
-    else if (name === "offlinePayment") open({ title: "Record offline payment", message: `Record an offline payment for this subscription? Only proceed if you are authorized.`, confirmLabel: "Record payment", requireReason: true, onConfirm: ({ reason }) => perform("offlinePayment", () => adminSubscriptionsService.recordOfflinePayment(id, { amount: args?.amount, currency: args?.currency || "USD", providerReference: args?.ref, reason, paymentDate: args?.date })) });
+  const openAction = (action) => {
+    setActionError(null);
+    setFeedback(null);
+    setSelectedAction(action);
   };
 
-  if (isLoading) return (<AdminRouteGuard permissions={[ADMIN_PERMISSIONS.SUBSCRIPTIONS_VIEW]}><AdminLayout><div className={styles.loadingPage}><div className={styles.loadingSpinner} /></div></AdminLayout></AdminRouteGuard>);
-  if (error && !sub) return (<AdminRouteGuard permissions={[ADMIN_PERMISSIONS.SUBSCRIPTIONS_VIEW]}><AdminLayout><div className={styles.errorCard}><ErrorOutlineIcon className={styles.errorIcon} /><h2 className={styles.errorTitle}>Failed to load</h2><p className={styles.errorMessage}>{error}</p><button className={styles.retryButton} onClick={fetchSub}>Retry</button></div></AdminLayout></AdminRouteGuard>);
+  const closeAction = () => {
+    if (actionLoading) return;
+    setSelectedAction(null);
+    setActionError(null);
+  };
 
-  return (
-    <AdminRouteGuard permissions={[ADMIN_PERMISSIONS.SUBSCRIPTIONS_VIEW]}>
-      <AdminLayout>
-        <div className={styles.page}>
-          <button className={styles.backLink} onClick={() => router.push("/dashboard/subscriptions")}><ArrowBackOutlinedIcon className={styles.backIcon} /> Back to subscriptions</button>
-          <SubscriptionDetailCard subscription={sub} isLoading={false} />
-          <SubscriptionActions subscription={sub} onAction={handleAction} isActionLoading={actionLoading} canManage={canManage} />
-          <div className={styles.grid}>
-            <SubscriptionLifecycle subscription={sub} isLoading={false} />
-            <SubscriptionLimits subscription={sub} isLoading={false} />
-          </div>
-          <SubscriptionPaymentHistory payments={sub?.payments || null} isLoading={false} />
-          <SubscriptionInvoices invoices={sub?.invoices || null} isLoading={false} onDownload={(invId) => adminSubscriptionsService.downloadInvoice(id, invId)} onResend={(invId) => perform("resendInvoice", () => adminSubscriptionsService.resendInvoice(id, invId))} />
-          <ConfirmActionModal isOpen={confirmModal.isOpen} title={confirmModal.title} message={confirmModal.message} confirmLabel={confirmModal.confirmLabel} isDanger={confirmModal.isDanger} requireReason={confirmModal.requireReason} onConfirm={confirmModal.onConfirm} onCancel={close} isLoading={!!actionLoading} />
-        </div>
-      </AdminLayout>
-    </AdminRouteGuard>
+  const submitAction = async (action, payload) => {
+    if (!canManage) return;
+    setActionLoading(action);
+    setActionError(null);
+    setFeedback(null);
+
+    try {
+      if (action === "change-plan") await adminSubscriptionsService.changePlan(id, { planId: payload.planId, billingCycle: payload.billingCycle });
+      else if (action === "extend-trial") await adminSubscriptionsService.extendTrial(id, { days: payload.days });
+      else if (action === "cancel") await adminSubscriptionsService.cancelSubscription(id, payload.reason);
+      else if (action === "reactivate") await adminSubscriptionsService.reactivate(id, { days: payload.days });
+      else if (action === "apply-manual-entitlement") await adminSubscriptionsService.updateEntitlement(id, { days: payload.days, reason: payload.reason });
+      else if (action === "record-offline-payment") await adminSubscriptionsService.recordOfflinePayment(id, {
+        userId: payload.userId,
+        planId: payload.planId,
+        billingCycle: payload.billingCycle,
+        amount: payload.amount,
+        paymentReference: payload.paymentReference,
+        notes: payload.notes,
+      });
+      else throw new Error("Unsupported subscription operation.");
+
+      setSelectedAction(null);
+      setFeedback({ type: "success", message: SUCCESS_MESSAGES[action] });
+      await fetchSubscription({ showLoading: false });
+    } catch (requestError) {
+      setActionError(requestError.message || "The operation could not be completed.");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const pageContent = isLoading ? (
+    <div className={styles.loadingPage}><div className={styles.loadingSpinner} /></div>
+  ) : loadError && !subscription ? (
+    <div className={styles.errorCard}><ErrorOutlineIcon className={styles.errorIcon} /><h2 className={styles.errorTitle}>Subscription unavailable</h2><p className={styles.errorMessage}>{loadError}</p><button type="button" className={styles.retryButton} onClick={() => fetchSubscription()}>Retry subscription</button></div>
+  ) : (
+    <main className={styles.page}>
+      <button type="button" className={styles.backLink} onClick={() => router.push("/dashboard/subscriptions")}><ArrowBackOutlinedIcon className={styles.backIcon} />Back to subscriptions</button>
+      {feedback ? <div className={styles.successBanner} role="status">{feedback.message}</div> : null}
+      {loadError ? <div className={styles.refreshWarning} role="alert"><span>The operation completed, but refreshed details could not be loaded.</span><button type="button" onClick={() => fetchSubscription({ showLoading: false })}>Retry details</button></div> : null}
+      <SubscriptionDetailCard subscription={subscription} isLoading={false} />
+      <SubscriptionActions subscription={subscription} onAction={openAction} isActionLoading={actionLoading} canManage={canManage} />
+      <div className={styles.grid}>
+        <SubscriptionLifecycle subscription={subscription} isLoading={false} />
+        <SubscriptionLimits subscription={subscription} isLoading={false} />
+      </div>
+      <SubscriptionPaymentHistory payments={subscription?.payments || null} isLoading={false} />
+      <SubscriptionInvoices invoices={subscription?.invoices || null} isLoading={false} />
+      <SubscriptionActionDialog action={selectedAction} subscription={subscription} isSubmitting={Boolean(actionLoading)} error={actionError} onClose={closeAction} onSubmit={submitAction} />
+    </main>
   );
+
+  return <AdminRouteGuard permissions={[ADMIN_PERMISSIONS.SUBSCRIPTIONS_VIEW]}><AdminLayout>{pageContent}</AdminLayout></AdminRouteGuard>;
 }

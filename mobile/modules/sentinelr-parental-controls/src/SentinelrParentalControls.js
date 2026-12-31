@@ -11,6 +11,22 @@ export function isNativeModuleAvailable() {
   return !!nativeModule;
 }
 
+export function isInstalledAppsInventoryAvailable() {
+  return (
+    typeof nativeModule?.getInstalledApps === 'function' &&
+    typeof nativeModule?.isInstalledAppsInventoryDirty === 'function' &&
+    typeof nativeModule?.clearInstalledAppsInventoryDirty === 'function'
+  );
+}
+
+function createInventoryUnavailableError() {
+  const error = new Error(
+    'Installed-app inventory is unavailable in this native build. Install a newly built Android app.',
+  );
+  error.code = 'INSTALLED_APPS_NATIVE_BUILD_REQUIRED';
+  return error;
+}
+
 // ─── Android: Accessibility Service ──────────────────────────────────────────
 
 export function isAccessibilityServiceEnabled() {
@@ -19,6 +35,27 @@ export function isAccessibilityServiceEnabled() {
 
 export function openAccessibilitySettings() {
   return nativeModule?.openAccessibilitySettings?.() ?? false;
+}
+
+export async function getInstalledApps() {
+  if (!isInstalledAppsInventoryAvailable()) {
+    throw createInventoryUnavailableError();
+  }
+
+  const apps = await nativeModule.getInstalledApps();
+  return Array.isArray(apps) ? apps : [];
+}
+
+export function isInstalledAppsInventoryDirty() {
+  return nativeModule?.isInstalledAppsInventoryDirty?.() ?? false;
+}
+
+export function consumeInstalledAppsInventoryDirty() {
+  return nativeModule?.consumeInstalledAppsInventoryDirty?.() ?? false;
+}
+
+export function clearInstalledAppsInventoryDirty() {
+  return nativeModule?.clearInstalledAppsInventoryDirty?.() ?? false;
 }
 
 // ─── iOS: Family Controls ────────────────────────────────────────────────────
@@ -61,9 +98,14 @@ export function getEnforcementState() {
 
 export default {
   isNativeModuleAvailable,
+  isInstalledAppsInventoryAvailable,
   // Android
   isAccessibilityServiceEnabled,
   openAccessibilitySettings,
+  getInstalledApps,
+  isInstalledAppsInventoryDirty,
+  consumeInstalledAppsInventoryDirty,
+  clearInstalledAppsInventoryDirty,
   // iOS
   isFamilyControlsAuthorized,
   requestFamilyControlsAuthorization,

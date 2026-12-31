@@ -1,85 +1,66 @@
-import { API_BASE_URL } from "../config/api";
-import { ApiError, createApiError, handleAuthorizationResponse } from "../utils/apiErrors";
+import {
+  adminApiRequest,
+  encodePathSegment,
+} from "./adminApiClient";
 
-function getAuthToken() {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("token");
-}
-
-async function apiRequest(endpoint, options = {}) {
-  const token = getAuthToken();
-  if (!token) throw new ApiError("Your session has expired.", { status: 401 });
-  const config = {
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "x-access-token": token, ...(options.headers || {}) },
-    ...options,
-  };
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
-  if (!response.ok) {
-    handleAuthorizationResponse(response, { endpoint });
-    const data = await response.json().catch(() => ({}));
-    throw createApiError(response, data, `Request to ${endpoint} failed`);
-  }
-  return response.json();
+function alertPath(alertId, action = "") {
+  const base = `/admin/alerts/${encodePathSegment(alertId, "Alert ID")}`;
+  return action ? `${base}/${action}` : base;
 }
 
 export const adminAlertsService = {
-
-  async getAlerts(params = {}) {
-    const q = new URLSearchParams();
-    if (params.page) q.set("page", params.page);
-    if (params.limit) q.set("limit", params.limit);
-    if (params.status) q.set("status", params.status);
-    if (params.severity) q.set("severity", params.severity);
-    if (params.source) q.set("source", params.source);
-    if (params.search) q.set("search", params.search);
-    if (params.sortBy) q.set("sortBy", params.sortBy);
-    if (params.sortOrder) q.set("sortOrder", params.sortOrder);
-    const qs = q.toString();
-    return apiRequest(`/admin/alerts${qs ? `?${qs}` : ""}`);
+  getAlerts() {
+    return adminApiRequest("/admin/alerts");
   },
 
-  async getAlertStats() {
-    return apiRequest("/admin/alerts/stats");
+  getAlertDetail(alertId) {
+    return adminApiRequest(alertPath(alertId));
   },
 
-  async getAlertDetail(alertId) {
-    return apiRequest(`/admin/alerts/${alertId}`);
+  resolveAlert(alertId, resolution) {
+    return adminApiRequest(alertPath(alertId, "resolve"), {
+      method: "PATCH",
+      body: JSON.stringify({ resolution, status: "resolved" }),
+    });
   },
 
-  async acknowledgeAlert(alertId) {
-    return apiRequest(`/admin/alerts/${alertId}/acknowledge`, { method: "PATCH" });
+  assignAlert(alertId, adminId) {
+    if (!adminId) throw new Error("The current administrator ID is unavailable.");
+    return adminApiRequest(alertPath(alertId, "assign"), {
+      method: "PATCH",
+      body: JSON.stringify({ adminId: String(adminId) }),
+    });
   },
 
-  async assignAlert(alertId, assigneeId) {
-    return apiRequest(`/admin/alerts/${alertId}/assign`, { method: "PATCH", body: JSON.stringify({ assigneeId }) });
+  escalateAlert(alertId, reason) {
+    return adminApiRequest(alertPath(alertId, "escalate"), {
+      method: "PATCH",
+      body: JSON.stringify({ reason }),
+    });
   },
 
-  async escalateAlert(alertId, reason) {
-    return apiRequest(`/admin/alerts/${alertId}/escalate`, { method: "PATCH", body: JSON.stringify({ reason }) });
+  reopenAlert(alertId, reason) {
+    return adminApiRequest(alertPath(alertId, "reopen"), {
+      method: "PATCH",
+      body: JSON.stringify({ reason }),
+    });
   },
 
-  async addAlertNote(alertId, note) {
-    return apiRequest(`/admin/alerts/${alertId}/notes`, { method: "POST", body: JSON.stringify({ note }) });
+  markFalseAlarm(alertId, reason) {
+    return adminApiRequest(alertPath(alertId, "false-alarm"), {
+      method: "PATCH",
+      body: JSON.stringify({ reason }),
+    });
   },
 
-  async recordContactState(alertId, state) {
-    return apiRequest(`/admin/alerts/${alertId}/contact-state`, { method: "PATCH", body: JSON.stringify({ contactState: state }) });
+  updateContactState(alertId, contactState) {
+    return adminApiRequest(alertPath(alertId, "notes"), {
+      method: "PATCH",
+      body: JSON.stringify({ contactState }),
+    });
   },
 
-  async markFalseAlarm(alertId, reason) {
-    return apiRequest(`/admin/alerts/${alertId}/false-alarm`, { method: "PATCH", body: JSON.stringify({ reason }) });
-  },
-
-  async resolveAlert(alertId, resolution) {
-    return apiRequest(`/admin/alerts/${alertId}/resolve`, { method: "PATCH", body: JSON.stringify({ resolution, status: "resolved" }) });
-  },
-
-  async reopenAlert(alertId, reason) {
-    return apiRequest(`/admin/alerts/${alertId}/reopen`, { method: "PATCH", body: JSON.stringify({ reason }) });
-  },
-
-  async getActiveCount() {
-    const data = await apiRequest("/admin/alerts?status=active,acknowledged,escalated&limit=1");
-    return data?.total ?? 0;
+  recordContactState(alertId, contactState) {
+    return this.updateContactState(alertId, contactState);
   },
 };

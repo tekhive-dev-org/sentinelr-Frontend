@@ -1,99 +1,63 @@
-import { API_BASE_URL } from "../config/api";
-import { ApiError, createApiError, handleAuthorizationResponse } from "../utils/apiErrors";
+import {
+  adminApiRequest,
+  encodePathSegment,
+} from "./adminApiClient";
 
-function getAuthToken() {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("token");
+function devicePath(deviceId, action = "") {
+  const base = `/admin/devices/${encodePathSegment(deviceId, "Device ID")}`;
+  return action ? `${base}/${action}` : base;
 }
 
-async function apiRequest(endpoint, options = {}) {
-  const token = getAuthToken();
-  if (!token) throw new ApiError("Your session has expired.", { status: 401 });
-
-  const config = {
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-      "x-access-token": token,
-      ...(options.headers || {}),
-    },
-    ...options,
-  };
-
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
-  if (!response.ok) {
-    handleAuthorizationResponse(response, { endpoint });
-    const data = await response.json().catch(() => ({}));
-    throw createApiError(response, data, `Request to ${endpoint} failed`);
-  }
-  return response.json();
+function payloadOf(response, key) {
+  return response?.[key] || response?.data?.[key] || response?.data || response || {};
 }
 
 export const adminDevicesService = {
+  async getDevices() {
+    const response = await adminApiRequest("/admin/devices");
+    if (Array.isArray(response)) return { devices: response, total: response.length };
 
-  async getDevices(params = {}) {
-    const q = new URLSearchParams();
-    if (params.page) q.set("page", params.page);
-    if (params.limit) q.set("limit", params.limit);
-    if (params.search) q.set("search", params.search);
-    if (params.status) q.set("status", params.status);
-    if (params.platform) q.set("platform", params.platform);
-    if (params.pairingState) q.set("pairingState", params.pairingState);
-    if (params.appVersion) q.set("appVersion", params.appVersion);
-    if (params.lastSeenBefore) q.set("lastSeenBefore", params.lastSeenBefore);
-    if (params.lastSeenAfter) q.set("lastSeenAfter", params.lastSeenAfter);
-    if (params.sortBy) q.set("sortBy", params.sortBy);
-    if (params.sortOrder) q.set("sortOrder", params.sortOrder);
-    const qs = q.toString();
-    return apiRequest(`/admin/devices${qs ? `?${qs}` : ""}`);
+    const payload = response?.data && typeof response.data === "object"
+      ? { ...response, ...response.data }
+      : response || {};
+    const devices = Array.isArray(payload.devices)
+      ? payload.devices
+      : Array.isArray(payload.items)
+        ? payload.items
+        : [];
+
+    return {
+      ...payload,
+      devices,
+      total: payload.total ?? payload.totalCount ?? devices.length,
+    };
   },
 
   async getDeviceStats() {
-    return apiRequest("/admin/devices/stats");
+    const response = await adminApiRequest("/admin/devices/stats");
+    return payloadOf(response, "stats");
   },
 
   async getDeviceDetail(deviceId) {
-    return apiRequest(`/admin/devices/${deviceId}`);
+    const response = await adminApiRequest(devicePath(deviceId));
+    return payloadOf(response, "device");
   },
 
-  async revokeDevice(deviceId, reason) {
-    return apiRequest(`/admin/devices/${deviceId}/revoke`, {
+  revokeDevice(deviceId, reason) {
+    return adminApiRequest(devicePath(deviceId, "revoke"), {
       method: "PATCH",
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason: String(reason || "") }),
     });
   },
 
-  async unpairDevice(deviceId, reason) {
-    return apiRequest(`/admin/devices/${deviceId}/unpair`, {
+  unpairDevice(deviceId, reason) {
+    return adminApiRequest(devicePath(deviceId, "unpair"), {
       method: "PATCH",
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason: String(reason || "") }),
     });
   },
 
-  async flagDevice(deviceId, reason) {
-    return apiRequest(`/admin/devices/${deviceId}/flag`, {
-      method: "PATCH",
-      body: JSON.stringify({ reason }),
-    });
-  },
-
-  async addDeviceNote(deviceId, note) {
-    return apiRequest(`/admin/devices/${deviceId}/notes`, {
-      method: "POST",
-      body: JSON.stringify({ note }),
-    });
-  },
-
-  async requestReauth(deviceId) {
-    return apiRequest(`/admin/devices/${deviceId}/request-reauth`, {
-      method: "POST",
-    });
-  },
-
-  async getDeviceLogs(deviceId, params = {}) {
-    const q = new URLSearchParams();
-    if (params.limit) q.set("limit", params.limit);
-    const qs = q.toString();
-    return apiRequest(`/admin/devices/${deviceId}/logs${qs ? `?${qs}` : ""}`);
+  flagDevice(deviceId) {
+    return adminApiRequest(devicePath(deviceId, "flag"), { method: "GET" });
   },
 };

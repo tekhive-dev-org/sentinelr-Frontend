@@ -27,14 +27,14 @@ import {
   openEnforcementSettings,
   requestEnforcementPermission,
 } from '../services/androidParentalEnforcement';
+import {
+  ensureAndroidNotificationChannel,
+  loadNotificationsModule,
+} from '../features/childDevice/services/notificationSyncService';
+import { syncNativePushToken } from '../features/childDevice/services/pushTokenSyncService';
 
 const isExpoGoAndroid = Platform.OS === 'android' && isRunningInExpoGo();
 const isSimulator = !Device.isDevice;
-
-async function getNotificationsModule() {
-  if (isExpoGoAndroid) return null;
-  return import('expo-notifications');
-}
 
 // ── Permission row ─────────────────────────────────────────────────────────
 const PermissionRow = ({ icon, title, description, status, onEnable, onDisable, colors }) => {
@@ -117,7 +117,8 @@ export default function PermissionsScreen({ navigation }) {
       let notification = isExpoGoAndroid ? 'unavailable' : 'denied';
       if (!isExpoGoAndroid) {
         try {
-          const Notifications = await getNotificationsModule();
+          const Notifications = await loadNotificationsModule();
+          await ensureAndroidNotificationChannel(Notifications);
           const { status } = await Notifications.getPermissionsAsync();
           notification = status;
         } catch {}
@@ -247,9 +248,13 @@ export default function PermissionsScreen({ navigation }) {
       return;
     }
     try {
-      const Notifications = await getNotificationsModule();
+      const Notifications = await loadNotificationsModule();
+      await ensureAndroidNotificationChannel(Notifications);
       const { status } = await Notifications.requestPermissionsAsync();
       setNotificationStatus(status === 'granted' ? 'granted' : 'denied');
+      if (status === 'granted') {
+        await syncNativePushToken();
+      }
     } catch {
       setNotificationStatus('denied');
       Alert.alert('Notice', 'Notifications are not available in this environment.');
@@ -402,7 +407,8 @@ export default function PermissionsScreen({ navigation }) {
               </Text>
 
               {[
-                { icon: 'lock-closed', label: 'App blocking', detail: 'Prevents children from opening restricted apps during locked or frozen periods' },
+                { icon: 'lock-closed', label: 'App blocking', detail: 'Detects restricted apps and immediately returns the device to the Home screen' },
+                { icon: 'globe', label: 'Website blocking', detail: 'Reads the visible address in supported browsers to detect configured blocked domains' },
                 { icon: 'moon', label: 'Bedtime enforcement', detail: 'Automatically blocks apps outside the hours set by the parent or guardian' },
                 { icon: 'timer', label: 'Screen time limits', detail: 'Enforces daily usage limits configured by the parent or guardian' },
               ].map((item) => (
@@ -418,7 +424,7 @@ export default function PermissionsScreen({ navigation }) {
               ))}
 
               <Text style={[s.modalFootnote, { color: colors.textMuted }]}>
-                The Accessibility Service is used solely for parental control enforcement. It does not record audio, read personal messages, or transmit any personal data. You can disable it at any time in Android Accessibility Settings.
+                The Accessibility Service is used solely for parental control enforcement. It inspects the active app and supported browser address fields locally, but does not record audio, read personal messages, or upload browsing contents. You can disable it at any time in Android Accessibility Settings.
               </Text>
             </ScrollView>
 

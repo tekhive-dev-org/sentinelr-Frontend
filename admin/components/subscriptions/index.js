@@ -8,3 +8,4 @@ export { default as SubscriptionPaymentHistory } from "./SubscriptionPaymentHist
 export { default as SubscriptionInvoices } from "./SubscriptionInvoices";
 export { default as SubscriptionLimits } from "./SubscriptionLimits";
 export { default as SubscriptionActions } from "./SubscriptionActions";
+export { default as SubscriptionActionDialog } from "./SubscriptionActionDialog";

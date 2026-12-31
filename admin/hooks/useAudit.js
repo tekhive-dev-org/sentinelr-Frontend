@@ -1,37 +1,105 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/router";
 import { adminAuditService } from "../services/adminAuditService";
 import { normalizeAuditEntry } from "../utils/auditAdapters";
 
+const DEFAULT_LIMIT = 30;
+const FILTER_KEYS = new Set(["adminId", "action", "startDate", "endDate"]);
+
+function queryValue(value, fallback = "") {
+  const firstValue = Array.isArray(value) ? value[0] : value;
+  return typeof firstValue === "string" ? firstValue.trim() : fallback;
+}
+
+function positiveInteger(value, fallback) {
+  const parsed = Number.parseInt(queryValue(value), 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export default function useAudit() {
   const router = useRouter();
-  const [entries, setEntries] = useState([]); const [total, setTotal] = useState(0); const [totalPages, setTotalPages] = useState(0);
-  const [isLoading, setIsLoading] = useState(false); const [error, setError] = useState(null);
+  const [entries, setEntries] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
   const [stats, setStats] = useState(null);
-  const page = parseInt(router.query.page, 10) || 1; const limit = parseInt(router.query.limit, 10) || 30;
-  const search = router.query.search || ""; const actor = router.query.actor || "";
-  const action = router.query.action || ""; const resource = router.query.resource || "";
-  const outcome = router.query.outcome || ""; const dateFrom = router.query.dateFrom || ""; const dateTo = router.query.dateTo || "";
+  const requestIdRef = useRef(0);
+
+  const page = positiveInteger(router.query.page, 1);
+  const limit = positiveInteger(router.query.limit, DEFAULT_LIMIT);
+  const adminId = queryValue(router.query.adminId);
+  const action = queryValue(router.query.action);
+  const startDate = queryValue(router.query.startDate);
+  const endDate = queryValue(router.query.endDate);
 
   const fetchEntries = useCallback(async () => {
-    setIsLoading(true); setError(null);
+    const requestId = ++requestIdRef.current;
+    setIsLoading(true);
+    setError(null);
+
     try {
       const params = { page, limit };
-      if (search) params.search = search; if (actor) params.actor = actor; if (action) params.action = action;
-      if (resource) params.resource = resource; if (outcome) params.outcome = outcome;
-      if (dateFrom) params.dateFrom = dateFrom; if (dateTo) params.dateTo = dateTo;
-      const res = await adminAuditService.getEntries(params);
-      setEntries((res.entries || []).map(normalizeAuditEntry).filter(Boolean));
-      setTotal(res.total ?? 0); setTotalPages(res.totalPages ?? 1);
-    } catch (err) { setError(err.message); setEntries([]); } finally { setIsLoading(false); }
-  }, [page, limit, search, actor, action, resource, outcome, dateFrom, dateTo]);
+      if (adminId) params.adminId = adminId;
+      if (action) params.action = action;
+      if (startDate) params.startDate = startDate;
+      if (endDate) params.endDate = endDate;
 
-  useEffect(() => { if (router.isReady) { fetchEntries(); adminAuditService.getStats().then(setStats).catch(() => {}); } }, [router.isReady, fetchEntries]);
+      const response = await adminAuditService.getEntries(params);
+      if (requestId !== requestIdRef.current) return;
+      const normalizedEntries = (response.entries || response.items || [])
+        .map(normalizeAuditEntry)
+        .filter(Boolean);
+      setEntries(normalizedEntries);
+      setTotal(response.total ?? normalizedEntries.length);
+      setTotalPages(Math.max(1, response.totalPages ?? Math.ceil((response.total ?? normalizedEntries.length) / limit)));
+      setStats(response.stats && typeof response.stats === "object" ? response.stats : null);
+    } catch (requestError) {
+      if (requestId !== requestIdRef.current) return;
+      setError(requestError.message || "Failed to load audit entries.");
+    } finally {
+      if (requestId === requestIdRef.current) setIsLoading(false);
+    }
+  }, [page, limit, adminId, action, startDate, endDate]);
 
-  const setPage = (p) => router.push({ pathname: router.pathname, query: { ...router.query, page: p } }, undefined, { shallow: true });
-  const setSearch = (s) => router.push({ pathname: router.pathname, query: { ...router.query, search: s || undefined, page: undefined } }, undefined, { shallow: true });
-  const setFilter = (k, v) => router.push({ pathname: router.pathname, query: { ...router.query, [k]: v || undefined, page: undefined } }, undefined, { shallow: true });
-  const setDateFilter = (from, to) => router.push({ pathname: router.pathname, query: { ...router.query, dateFrom: from || undefined, dateTo: to || undefined, page: undefined } }, undefined, { shallow: true });
+  useEffect(() => {
+    if (router.isReady) fetchEntries();
+  }, [router.isReady, fetchEntries]);
 
-  return { entries, total, totalPages, isLoading, error, page, search, actor, action, resource, outcome, dateFrom, dateTo, stats, setPage, setSearch, setFilter, setDateFilter, retry: fetchEntries };
+  const updateQuery = useCallback((updates) => {
+    const nextQuery = { ...router.query, ...updates };
+    Object.keys(nextQuery).forEach((key) => {
+      if (nextQuery[key] == null || nextQuery[key] === "") delete nextQuery[key];
+    });
+    return router.push({ pathname: router.pathname, query: nextQuery }, undefined, { shallow: true });
+  }, [router]);
+
+  const setPage = useCallback((nextPage) => updateQuery({ page: nextPage }), [updateQuery]);
+  const setFilter = useCallback((key, value) => {
+    if (!FILTER_KEYS.has(key)) return Promise.resolve(false);
+    return updateQuery({ [key]: queryValue(value), page: null });
+  }, [updateQuery]);
+  const setDateFilter = useCallback((nextStartDate, nextEndDate) => updateQuery({
+    startDate: queryValue(nextStartDate),
+    endDate: queryValue(nextEndDate),
+    page: null,
+  }), [updateQuery]);
+
+  return {
+    entries,
+    total,
+    totalPages,
+    isLoading,
+    error,
+    page,
+    adminId,
+    action,
+    startDate,
+    endDate,
+    stats,
+    setPage,
+    setFilter,
+    setDateFilter,
+    retry: fetchEntries,
+  };
 }

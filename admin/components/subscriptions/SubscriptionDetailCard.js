@@ -86,13 +86,13 @@ export default function SubscriptionDetailCard({ subscription, isLoading }) {
   if (isPastDue) {
     return (
       <section className={styles.cardPastDue}>
-        <header className="flex items-center gap-2 border-b border-red-100 px-5 py-4">
-          <ReceiptLongOutlinedIcon className="h-5 w-5 text-red-500" aria-hidden="true" />
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-red-600">
+        <header className={styles.pastDueHeader}>
+          <ReceiptLongOutlinedIcon className={styles.pastDueHeaderIcon} aria-hidden="true" />
+          <h3 className={styles.pastDueHeaderTitle}>
             Subscription
           </h3>
         </header>
-        <div className="px-5 py-4">
+        <div className={styles.cardBody}>
           <SubscriptionBody
             subscription={subscription}
             isEmpty={isEmpty}
@@ -110,13 +110,13 @@ export default function SubscriptionDetailCard({ subscription, isLoading }) {
   if (isCancelled) {
     return (
       <section className={styles.cardCancelled}>
-        <header className="flex items-center gap-2 border-b border-slate-100 px-5 py-4">
-          <ReceiptLongOutlinedIcon className="h-5 w-5 text-slate-400" aria-hidden="true" />
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+        <header className={styles.cancelledHeader}>
+          <ReceiptLongOutlinedIcon className={styles.cancelledHeaderIcon} aria-hidden="true" />
+          <h3 className={styles.cancelledHeaderTitle}>
             Subscription
           </h3>
         </header>
-        <div className={`px-5 py-4 ${styles.cancelledOverlay}`}>
+        <div className={`${styles.cardBody} ${styles.cancelledOverlay}`}>
           <SubscriptionBody
             subscription={subscription}
             isEmpty={isEmpty}

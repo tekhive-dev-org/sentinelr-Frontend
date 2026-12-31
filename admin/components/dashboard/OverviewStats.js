@@ -1,91 +1,33 @@
-import styles from "./OverviewStats.module.css";
-import AdminStatCard from "./AdminStatCard";
-
 import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
 import VerifiedUserOutlinedIcon from "@mui/icons-material/VerifiedUserOutlined";
 import BlockOutlinedIcon from "@mui/icons-material/BlockOutlined";
-import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
 import CampaignOutlinedIcon from "@mui/icons-material/CampaignOutlined";
-import FamilyRestroomOutlinedIcon from "@mui/icons-material/FamilyRestroomOutlined";
-import DevicesOutlinedIcon from "@mui/icons-material/DevicesOutlined";
-import CreditCardOutlinedIcon from "@mui/icons-material/CreditCardOutlined";
+import AdminStatCard from "./AdminStatCard";
+import styles from "./OverviewStats.module.css";
 
 const METRICS = [
-  // ── Available metrics ──────────────────────────────────────────
-  {
-    title: "Total Users",
-    icon: PeopleOutlinedIcon,
-    valueKey: "total",
-    href: "/dashboard/users",
-    errorKey: "total",
-  },
-  {
-    title: "Verified Users",
-    icon: VerifiedUserOutlinedIcon,
-    valueKey: "verified",
-    href: "/dashboard/users",
-  },
-  {
-    title: "Blocked Users",
-    icon: BlockOutlinedIcon,
-    valueKey: "blocked",
-    href: "/dashboard/users",
-    errorKey: "blocked",
-  },
-  {
-    title: "Flagged Accounts",
-    icon: ReportProblemOutlinedIcon,
-    valueKey: "flagged",
-    href: "/dashboard/users",
-    errorKey: "flagged",
-  },
-  {
-    title: "Active SOS Incidents",
-    icon: CampaignOutlinedIcon,
-    valueKey: "activeSOS",
-    href: "/dashboard/alerts",
-    errorKey: "activeAlerts",
-  },
-  // ── Permanently unavailable metrics ────────────────────────────
-  {
-    title: "Families",
-    icon: FamilyRestroomOutlinedIcon,
-    unavailable: true,
-  },
-  {
-    title: "Paired Devices",
-    icon: DevicesOutlinedIcon,
-    unavailable: true,
-  },
-  {
-    title: "Active Subscriptions",
-    icon: CreditCardOutlinedIcon,
-    unavailable: true,
-  },
+  { label: "Total users", key: "total", icon: PeopleOutlinedIcon, href: "/dashboard/users" },
+  { label: "Verified users", key: "verified", icon: VerifiedUserOutlinedIcon, href: "/dashboard/users" },
+  { label: "Blocked users", key: "blocked", icon: BlockOutlinedIcon, href: "/dashboard/users" },
+  { label: "Active SOS", key: "activeSOS", icon: CampaignOutlinedIcon, href: "/dashboard/alerts" },
 ];
 
-export default function OverviewStats({ stats, widgetErrors, isLoading }) {
+export default function OverviewStats({ stats, error, isLoading, onRetry }) {
   return (
-    <div className={styles.grid}>
-      {METRICS.map((metric) => {
-        const Icon = metric.icon;
-
-        return (
-          <AdminStatCard
-            key={metric.title}
-            icon={Icon}
-            label={metric.title}
-            value={metric.unavailable ? undefined : stats?.[metric.valueKey]}
-            subtitle={metric.unavailable ? undefined : "Live count"}
-            href={metric.href ?? null}
-            error={
-              metric.errorKey ? widgetErrors?.[metric.errorKey] : undefined
-            }
-            unavailable={metric.unavailable ?? false}
-            isLoading={isLoading}
-          />
-        );
-      })}
-    </div>
+    <section className={styles.grid} aria-label="Platform summary">
+      {METRICS.map((metric) => (
+        <AdminStatCard
+          key={metric.key}
+          icon={metric.icon}
+          label={metric.label}
+          value={stats?.[metric.key] ?? "—"}
+          subtitle="Reported by dashboard API"
+          href={metric.href}
+          error={Boolean(error)}
+          isLoading={isLoading}
+          onRetry={onRetry}
+        />
+      ))}
+    </section>
   );
 }

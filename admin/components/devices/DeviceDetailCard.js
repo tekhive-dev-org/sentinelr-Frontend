@@ -4,7 +4,7 @@ import DevicesIcon from '@mui/icons-material/Devices';
 import AppleIcon from '@mui/icons-material/Apple';
 import AndroidIcon from '@mui/icons-material/Android';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+
 import styles from './DeviceDetailCard.module.css';
 
 function getPlatformIcon(platform) {
@@ -37,7 +37,7 @@ export default function DeviceDetailCard({ device, isLoading }) {
 
   const PlatformIcon = device ? getPlatformIcon(device.platform) : DevicesIcon;
   const pairedDate = device?.pairedDate ? formatDate(device.pairedDate) : null;
-  const isStale = device?.isStale === true;
+  const batteryLevel = Math.min(100, Math.max(0, Number(device?.batteryLevel) || 0));
 
   return (
     <SectionCard
@@ -49,13 +49,6 @@ export default function DeviceDetailCard({ device, isLoading }) {
     >
       {device && (
         <div className={styles.content}>
-          {isStale && (
-            <div className={styles.staleBanner} role="alert">
-              <WarningAmberIcon className={styles.staleIcon} aria-hidden="true" />
-              <span className={styles.staleText}>Device may be inactive</span>
-            </div>
-          )}
-
           <h4 className={styles.deviceName}>{device.name}</h4>
 
           <div className={styles.rows}>
@@ -94,37 +87,30 @@ export default function DeviceDetailCard({ device, isLoading }) {
               </div>
             )}
 
-            {device.status && (
+            {device.deviceStatus && (
               <div className={styles.row}>
-                <span className={styles.label}>Status</span>
+                <span className={styles.label}>Device status</span>
                 <span className={styles.value}>
-                  <span
-                    className={`${styles.pill} ${
-                      device.status === 'active'
-                        ? styles.pillActive
-                        : device.status === 'inactive'
-                        ? styles.pillInactive
-                        : styles.pillStale
-                    }`}
-                  >
-                    {device.status}
+                  <span className={`${styles.pill} ${styles.pillNeutral}`}>
+                    {device.deviceStatus}
                   </span>
                 </span>
               </div>
             )}
+
 
             {device.batteryLevel != null && (
               <div className={styles.row}>
                 <span className={styles.label}>Battery</span>
                 <span className={styles.value}>
                   <span className={styles.batteryRow}>
-                    <span className={styles.batteryBar}>
-                      <span
-                        className={styles.batteryFill}
-                        style={{ width: `${Math.min(100, Math.max(0, device.batteryLevel))}%` }}
-                      />
-                    </span>
-                    <span className={styles.batteryLabel}>{device.batteryLevel}%</span>
+                    <progress
+                      className={styles.batteryBar}
+                      value={batteryLevel}
+                      max="100"
+                      aria-label={`Battery level ${batteryLevel}%`}
+                    />
+                    <span className={styles.batteryLabel}>{batteryLevel}%</span>
                   </span>
                 </span>
               </div>

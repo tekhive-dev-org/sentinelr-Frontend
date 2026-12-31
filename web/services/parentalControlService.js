@@ -3,7 +3,7 @@
  * Handles all parental control CRUD and action API calls.
  */
 
-import { cachedFetch } from '../utils/apiCache';
+import { cachedFetch, invalidateApiCache } from '../utils/apiCache';
 import { enqueueMutation } from '../utils/requestQueue';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -16,10 +16,12 @@ const getAuthToken = () => {
 };
 
 async function apiRequest(endpoint, options = {}) {
-  return cachedFetch(endpoint, options, async () => {
+  const method = (options.method || "GET").toUpperCase();
+  const executeRequest = async () => {
     const token = getAuthToken();
-
     const config = {
+      ...options,
+      method,
       headers: {
         "Content-Type": "application/json",
         ...(token && {
@@ -28,7 +30,6 @@ async function apiRequest(endpoint, options = {}) {
         }),
         ...options.headers,
       },
-      ...options,
     };
 
     const maxRetries = options.skipRetry ? 1 : 3;
@@ -53,7 +54,7 @@ async function apiRequest(endpoint, options = {}) {
         }
         throw new Error(
           error.message ||
-            `API Error ${response.status} on ${options.method || "GET"} ${endpoint}`,
+            `API Error ${response.status} on ${method} ${endpoint}`,
         );
       }
 
@@ -61,7 +62,163 @@ async function apiRequest(endpoint, options = {}) {
     }
 
     throw new Error("API Error: 429");
+  };
+
+  if (method === "GET") {
+    return cachedFetch(endpoint, { ...options, method }, executeRequest);
+  }
+
+  const result = await executeRequest();
+  invalidateApiCache();
+  return result;
+}
+
+function requireId(value, label) {
+  if (value === null || value === undefined || String(value).trim() === "") {
+    throw new Error(`${label} is required.`);
+  }
+  return value;
+}
+
+function normalizeBlockedApps(blockedApps) {
+  if (!Array.isArray(blockedApps)) return [];
+  return [...new Set(
+    blockedApps
+      .map(entry => {
+        if (typeof entry === "string") return entry;
+        if (entry && typeof entry === "object" && entry.isBlocked !== false) {
+          return entry.packageName;
+        }
+        return null;
+      })
+      .filter(value => typeof value === "string" && value.trim())
+      .map(value => value.trim())
+  )];
+}
+
+function normalizeBlockedCategories(categoryBlocked) {
+  if (!Array.isArray(categoryBlocked)) return [];
+  return [...new Set(
+    categoryBlocked
+      .map(entry => {
+        if (typeof entry === "string") return entry;
+        if (entry && typeof entry === "object" && entry.enabled === true) {
+          return entry.category;
+        }
+        return null;
+      })
+      .filter(value => typeof value === "string" && value.trim())
+      .map(value => value.trim())
+  )];
+}
+
+function normalizeInstalledApp(app) {
+  if (!app || typeof app !== "object") return null;
+
+  const packageName = app.packageName || app.package || app.bundleId;
+  if (!packageName) return null;
+
+  const rawSystemApp = app.isSystemApp ?? app.systemApp;
+  return {
+    ...app,
+    name: String(app.name || app.appName || app.label || packageName),
+    packageName: String(packageName),
+    category: String(app.category || "Uncategorized"),
+    isSystemApp: rawSystemApp === true || rawSystemApp === "true",
+  };
+}
+
+function normalizeInstalledAppsResponse(response, requestedDeviceId) {
+  const payload =
+    response?.data && typeof response.data === "object" && !Array.isArray(response.data)
+      ? response.data
+      : response;
+  const rawApps =
+    payload?.apps ?? payload?.installedApps ?? payload?.installed_apps;
+
+  if (!Array.isArray(rawApps)) {
+    throw new Error("Installed-app response did not include an apps array.");
+  }
+
+  const normalizedApps = rawApps.map(normalizeInstalledApp).filter(Boolean);
+  const apps = [...new Map(
+    normalizedApps.map(app => [app.packageName, app])
+  ).values()];
+  const total = Number(payload?.total);
+
+  return {
+    success: response?.success !== false && payload?.success !== false,
+    deviceId: String(payload?.deviceId ?? requestedDeviceId),
+    apps,
+    total: Number.isFinite(total) ? total : apps.length,
+  };
+}
+
+function normalizeAppBlocking(appBlocking) {
+  const source = appBlocking && typeof appBlocking === "object" ? appBlocking : {};
+  const blockedPackages = new Set(normalizeBlockedApps(source.blockedApps));
+  const appOverrides = Array.isArray(source.appOverrides)
+    ? source.appOverrides
+        .map(entry => {
+          const packageName = entry?.packageName || entry?.package || entry?.bundleId;
+          if (!packageName || typeof entry?.isBlocked !== "boolean") return null;
+          return {
+            ...entry,
+            packageName: String(packageName),
+            isBlocked: entry.isBlocked,
+          };
+        })
+        .filter(Boolean)
+    : [];
+
+  appOverrides.forEach(({ packageName, isBlocked }) => {
+    if (isBlocked) blockedPackages.add(packageName);
+    else blockedPackages.delete(packageName);
   });
+
+  return {
+    ...source,
+    enabled: Boolean(source.enabled),
+    blockedApps: [...blockedPackages],
+    categoryBlocked: Array.isArray(source.categoryBlocked)
+      ? source.categoryBlocked
+      : [],
+    appOverrides,
+  };
+}
+
+function normalizeControlsResponse(response) {
+  const payload =
+    response?.data && typeof response.data === "object" && !Array.isArray(response.data)
+      ? response.data
+      : response;
+  const controls = payload?.controls;
+  if (!controls || typeof controls !== "object") return payload;
+
+  const webFiltering = controls.webFiltering || {};
+  return {
+    ...response,
+    ...payload,
+    controls: {
+      ...controls,
+      appBlocking: normalizeAppBlocking(controls.appBlocking),
+      webFiltering: {
+        ...webFiltering,
+        enabled: Boolean(webFiltering.enabled),
+        blockedSites: Array.isArray(webFiltering.blockedSites)
+          ? webFiltering.blockedSites
+          : Array.isArray(webFiltering.blockedWebsites)
+            ? webFiltering.blockedWebsites
+            : [],
+        safeSearchEnabled: Boolean(
+          webFiltering.safeSearchEnabled ?? webFiltering.safeSearch
+        ),
+        categoryBlocked: Array.isArray(webFiltering.categoryBlocked)
+          ? webFiltering.categoryBlocked
+          : [],
+      },
+    },
+  };
 }
 
 function toNormalizedMembers(rawMembers = []) {
@@ -146,7 +303,7 @@ export const parentalControlService = {
         { method: "GET" },
       );
       // console.log("[parentalControlService] getDeviceStatus response:", response);
-      return response;
+      return normalizeControlsResponse(response);
     } catch (err) {
       console.error("[parentalControlService] getDeviceStatus error:", err);
       if (err.message.includes("404")) {
@@ -206,10 +363,11 @@ export const parentalControlService = {
 
     const params = `?deviceId=${encodeURIComponent(deviceId)}`;
     try {
-      return await apiRequest(
+      const response = await apiRequest(
         `/parental-controls/${encodeURIComponent(userId)}${params}`,
         {},
       );
+      return normalizeControlsResponse(response);
     } catch (err) {
       if (err.message.includes("404")) {
         return {
@@ -281,15 +439,19 @@ export const parentalControlService = {
    * @param {string|number} deviceId
    * @param {object} settings - { enabled, blockedApps, categoryBlocked }
    */
-  async updateAppBlocking(userId, deviceId, settings) {
+  async updateAppBlocking(userId, deviceId, settings = {}) {
+    requireId(userId, "User ID");
+    requireId(deviceId, "Device ID");
+
     return enqueueMutation(() =>
       apiRequest(
-        `/parental-controls/${encodeURIComponent(userId)}/app-blocking`,
+        `/parental-controls/${encodeURIComponent(userId)}/app-blocking/${encodeURIComponent(deviceId)}`,
         {
           method: "PUT",
           body: JSON.stringify({
-            ...settings,
-            ...(deviceId ? { deviceId } : {}),
+            enabled: Boolean(settings.enabled),
+            blockedApps: normalizeBlockedApps(settings.blockedApps),
+            categoryBlocked: normalizeBlockedCategories(settings.categoryBlocked),
           }),
         },
       )
@@ -304,38 +466,36 @@ export const parentalControlService = {
    * @param {boolean} enabled
    */
   async toggleCategoryBlock(userId, deviceId, category, enabled) {
+    requireId(userId, "User ID");
+    requireId(deviceId, "Device ID");
+
     return enqueueMutation(() =>
       apiRequest(
         `/parental-controls/${encodeURIComponent(userId)}/app-blocking/category/${encodeURIComponent(deviceId)}`,
         {
           method: "PATCH",
-          body: JSON.stringify({
-            category,
-            enabled,
-            ...(deviceId ? { deviceId } : {}),
-          }),
+          body: JSON.stringify({ category, enabled: Boolean(enabled) }),
         },
       )
     );
   },
 
   /**
-   * Toggle a specific app block on/off
-   * @param {number} userId
-   * @param {string|number} deviceId
-   * @param {string} packageName
-   * @param {boolean} isBlocked
+   * Toggle one installed app without replacing the complete blocking policy.
    */
   async toggleAppBlock(userId, deviceId, packageName, isBlocked) {
+    requireId(userId, "User ID");
+    requireId(deviceId, "Device ID");
+    requireId(packageName, "Package name");
+
     return enqueueMutation(() =>
       apiRequest(
         `/parental-controls/${encodeURIComponent(userId)}/app-blocking/app/${encodeURIComponent(deviceId)}`,
         {
           method: "PATCH",
           body: JSON.stringify({
-            packageName,
-            isBlocked,
-            ...(deviceId ? { deviceId } : {}),
+            packageName: String(packageName),
+            isBlocked: Boolean(isBlocked),
           }),
         },
       )
@@ -510,19 +670,17 @@ export const parentalControlService = {
   },
 
   /**
-   * Get installed apps on a device
-   * @param {string} deviceId
-   * @param {object} [filters] - { category, search }
+   * Get installed apps on a device.
+   * GET /parental-controls/{deviceId}/installed-apps
+   * @param {string|number} deviceId
    */
-  async getInstalledApps(deviceId, filters = {}) {
-    const params = new URLSearchParams();
-    if (filters.category) params.set("category", filters.category);
-    if (filters.search) params.set("search", filters.search);
-    const qs = params.toString();
-    return apiRequest(
-      `/devices/${encodeURIComponent(deviceId)}/installed-apps${qs ? `?${qs}` : ""}`,
-      {},
+  async getInstalledApps(deviceId) {
+    requireId(deviceId, "Device ID");
+    const response = await apiRequest(
+      `/parental-controls/${encodeURIComponent(deviceId)}/installed-apps`,
+      { method: "GET" },
     );
+    return normalizeInstalledAppsResponse(response, deviceId);
   },
 
   /**

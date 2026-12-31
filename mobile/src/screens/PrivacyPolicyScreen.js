@@ -79,8 +79,8 @@ export default function PrivacyPolicyScreen({ navigation }) {
 
             <Section title="5. Your Choices" colors={colors}>
               <Text style={[styles.bodyText, { color: colors.textSecondary }]}>
-                You can manage permissions, unpair devices, remove devices from
-                dashboard view, and request privacy support.
+                You can manage permissions on this device. Pairing and device
+                removal are managed by the parent or guardian from the dashboard.
               </Text>
             </Section>
 

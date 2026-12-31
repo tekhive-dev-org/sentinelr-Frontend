@@ -24,7 +24,6 @@ admin/
   context/        ← React context providers (auth)
   docs/           ← Admin-specific documentation
   hooks/          ← Shared React hooks
-  mocks/          ← Development mock data (API-unavailable only)
   pages/          ← Next.js Pages Router pages
   public/         ← Static assets
   services/       ← API service layer
@@ -34,21 +33,21 @@ admin/
 
 ## Authentication flow
 
-1. Admin navigates to `/login`.
-2. AuthContext checks `localStorage` for an existing token.
+1. The admin app uses the same `POST /auth/login` endpoint and credentials as the web app.
+2. AuthContext checks `localStorage` for the shared `token` key.
 3. If a token exists, it is validated against `GET /auth/logged-in-user`.
-4. A successful validation returns the admin profile, canonical roles, and effective permissions. `isSessionVerified` is set to `true`.
-5. A stored `adminUser` entry in `localStorage` preserves basic identity state during network failures but never grants verified access, admin status, or any permission.
-6. After login, the context validates the returned token and does not consider the session established until `/auth/logged-in-user` succeeds.
-7. Logout clears all local state and redirects to `/login`.
+4. Access is granted only when the verified user role is `Admin` or `SuperAdmin`; permissions alone never grant entry.
+5. The verified identity is stored under the same `user` key used by the web app.
+6. No demo authentication or stored-user fallback can establish an admin session.
+7. Logout and failed role checks clear all authentication state and redirect to `/login`.
 8. Backend 401 responses trigger session expiry via a custom DOM event, clearing state and redirecting.
 
 ## Authorization flow
 
 1. AdminRouteGuard wraps every admin page.
 2. It calls `useAuthorization`, which reads the verified session from AuthContext.
-3. `useAuthorization` checks explicit permissions, role-derived permissions, and wildcard access.
-4. If a required permission is missing, the guard renders an unauthorized state or redirects.
+3. `useAuthorization` first requires an `Admin` or `SuperAdmin` role, then checks role-derived, explicit, or wildcard permissions.
+4. If the role or a required permission is missing, the guard renders an unauthorized state or redirects.
 5. The guard prevents admin content from rendering while auth is unresolved.
 6. Unauthenticated access redirects to `/login` with a return path.
 7. Session-verification failures show a retryable lock screen.
@@ -62,15 +61,17 @@ Backend responses carry the canonical permission set. Frontend calculation is a 
 
 ## Service architecture
 
-Each admin domain should have its own service module:
+Each Swagger-documented admin domain has its own service module:
 
-- `services/sessionService.js` — Session and auth operations
+- `services/dashboardService.js` — Dashboard statistics, trends, and recent users
 - `services/adminUsersService.js` — User directory and management
 - `services/adminAlertsService.js` — Alert queue and incident management
+- `services/adminDevicesService.js` — Device inventory and administrative actions
 - `services/adminSubscriptionsService.js` — Subscriptions and billing
-- `services/adminAnalyticsService.js` — Analytics and exports
-- `services/adminContentService.js` — Content management
-- `services/adminSettingsService.js` — Platform settings
+- `services/adminAuditService.js` — Audit log access
+- `services/adminSettingsService.js` — Maintenance mode
+
+Undocumented admin domains are intentionally excluded until backend contracts appear in the public OpenAPI specification.
 
 Each service uses a shared API client that:
 

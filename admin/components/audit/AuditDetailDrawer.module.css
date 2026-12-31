@@ -1,184 +1,29 @@
-.backdrop {
-  @apply fixed inset-0 z-50 bg-black/40;
-  @apply transition-opacity duration-300;
-}
-
-.drawer {
-  @apply fixed right-0 top-0 z-50 h-full w-full max-w-[480px];
-  @apply flex flex-col bg-white shadow-2xl;
-  @apply transition-transform duration-300 ease-in-out;
-}
-
-.drawerOpen {
-  @apply translate-x-0;
-}
-
-.drawerClosed {
-  @apply translate-x-full;
-}
-
-.closeBtn {
-  @apply absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-lg;
-  @apply text-slate-400 transition-colors duration-150;
-  @apply hover:bg-slate-100 hover:text-slate-600;
-}
-
-.closeIcon {
-  @apply h-5 w-5;
-}
-
-/* Header */
-.header {
-  @apply border-b border-slate-200 px-6 py-5;
-}
-
-.headerTop {
-  @apply flex items-center gap-3;
-}
-
-.headerTitle {
-  @apply text-lg font-semibold text-slate-900;
-}
-
-.headerMeta {
-  @apply mt-2 flex items-center gap-3;
-}
-
-.headerTimestamp {
-  @apply text-sm text-slate-400;
-}
-
-/* Pills in header */
-.actionPill {
-  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap;
-}
-
-.actionUser {
-  @apply bg-purple-50 text-purple-700 ring-1 ring-inset ring-purple-200;
-}
-
-.actionDevice {
-  @apply bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200;
-}
-
-.actionAlert {
-  @apply bg-red-50 text-red-700 ring-1 ring-inset ring-red-200;
-}
-
-.actionSubscription {
-  @apply bg-green-50 text-green-700 ring-1 ring-inset ring-green-200;
-}
-
-.actionContent {
-  @apply bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200;
-}
-
-.actionRole {
-  @apply bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200;
-}
-
-.actionAdmin {
-  @apply bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200;
-}
-
-.actionOther {
-  @apply bg-slate-100 text-slate-500 ring-1 ring-inset ring-slate-200;
-}
-
-.outcomePill {
-  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
-}
-
-.outcomeSuccess {
-  @apply bg-green-50 text-green-700 ring-1 ring-inset ring-green-200;
-}
-
-.outcomeFailed {
-  @apply bg-red-50 text-red-700 ring-1 ring-inset ring-red-200;
-}
-
-.outcomeDenied {
-  @apply bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200;
-}
-
-/* Body */
-.body {
-  @apply flex-1 overflow-y-auto px-6 py-5 space-y-6;
-}
-
-.section {
-  @apply space-y-1.5;
-}
-
-.sectionLabel {
-  @apply text-xs font-semibold uppercase tracking-wider text-slate-400;
-}
-
-.sectionValue {
-  @apply text-sm text-slate-800;
-}
-
-.sectionMono {
-  @apply text-xs font-mono text-slate-500;
-}
-
-.reasonText {
-  @apply text-sm text-slate-700 leading-relaxed whitespace-pre-wrap;
-}
-
-/* Change Summary */
-.changeGrid {
-  @apply grid grid-cols-2 gap-4;
-}
-
-.changeCol {
-  @apply space-y-1;
-}
-
-.changeColLabel {
-  @apply text-xs font-semibold uppercase tracking-wider text-slate-400;
-}
-
-.changeColContent {
-  @apply rounded-lg border border-slate-200 bg-slate-50 p-3;
-  @apply text-xs font-mono text-slate-600 whitespace-pre-wrap break-all;
-  @apply max-h-48 overflow-y-auto;
-}
-
-/* Technical Details */
-.techGrid {
-  @apply space-y-2;
-}
-
-.techRow {
-  @apply flex items-baseline gap-2;
-}
-
-.techLabel {
-  @apply text-xs font-medium text-slate-500 w-24 shrink-0;
-}
-
-.techValue {
-  @apply text-sm text-slate-800 font-mono;
-}
-
-/* Deep Link */
-.deepLink {
-  @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-2;
-  @apply text-sm font-medium text-brand-secondary;
-  @apply bg-brand-purpleSurface transition-colors duration-150;
-  @apply hover:bg-purple-100;
-}
-
-.deepLinkIcon {
-  @apply h-4 w-4;
-}
-
-/* Footer */
-.footer {
-  @apply border-t border-slate-200 px-6 py-4;
-}
-
-.footerNote {
-  @apply text-xs text-slate-400 text-center;
-}
+.backdrop { @apply fixed inset-0 z-50 bg-black/40; }
+.drawer { @apply fixed right-0 top-0 z-50 flex h-full w-full max-w-[520px] flex-col bg-white shadow-2xl; }
+.header { @apply flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4; }
+.eyebrow { @apply text-[11px] font-semibold uppercase tracking-widest text-brand-primary; }
+.headerTitle { @apply mt-1 text-lg font-semibold text-slate-900; }
+.closeBtn { @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary; }
+.closeIcon { @apply h-5 w-5; }
+.body { @apply flex-1 space-y-5 overflow-y-auto px-5 py-5; }
+.summaryGrid { @apply grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2; }
+.section { @apply space-y-2; }
+.sectionLabel { @apply text-xs font-semibold uppercase tracking-wider text-slate-400; }
+.sectionValue { @apply text-sm text-slate-800; }
+.sectionMono { @apply break-all font-mono text-xs text-slate-500; }
+.reasonText { @apply whitespace-pre-wrap text-sm leading-relaxed text-slate-700; }
+.changeGrid { @apply grid grid-cols-1 gap-3 sm:grid-cols-2; }
+.changeCol { @apply min-w-0 space-y-1; }
+.changeColLabel { @apply text-xs font-semibold text-slate-500; }
+.changeColContent { @apply max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-600; }
+.techGrid { @apply space-y-2; }
+.techRow { @apply grid grid-cols-[110px_minmax(0,1fr)] gap-2; }
+.techLabel { @apply text-xs font-medium text-slate-500; }
+.techValue { @apply m-0 break-all font-mono text-xs text-slate-800; }
+.deepLink { @apply inline-flex items-center gap-1.5 rounded-lg bg-brand-purpleSurface px-3 py-2 text-sm font-medium text-brand-secondary hover:bg-purple-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary; }
+.deepLinkIcon { @apply h-4 w-4; }
+.statePanel { @apply flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-sm text-slate-500; }
+.loadingSpinner { @apply h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-brand-primary; }
+.errorText { @apply text-sm text-red-700; }
+.retryButton { @apply inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2; }
+.retryIcon { @apply h-4 w-4; }

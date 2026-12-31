@@ -53,3 +53,16 @@
 .loadingSpinner {
   @apply h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-brand-secondary;
 }
+
+.successFeedback,
+.mutationErrorFeedback {
+  @apply rounded-xl border px-4 py-3 text-sm font-medium;
+}
+
+.successFeedback {
+  @apply border-emerald-200 bg-emerald-50 text-emerald-800;
+}
+
+.mutationErrorFeedback {
+  @apply border-rose-200 bg-rose-50 text-rose-800;
+}

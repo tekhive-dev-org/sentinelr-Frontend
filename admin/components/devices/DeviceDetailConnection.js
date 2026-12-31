@@ -2,7 +2,6 @@ import SectionCard from '../users/SectionCard';
 import WifiIcon from '@mui/icons-material/Wifi';
 import styles from './DeviceDetailConnection.module.css';
 
-const STALE_THRESHOLD_MS = 30 * 60 * 1000; // 30 minutes
 
 /**
  * Returns a human-friendly relative time string ("2h ago", "just now", etc.)
@@ -55,30 +54,21 @@ function maskIp(ip) {
 }
 
 export default function DeviceDetailConnection({ device, isLoading }) {
-  const isEmpty = !device;
-  const lastSeen = device?.lastSeen ? new Date(device.lastSeen).getTime() : null;
-  const isStale =
-    lastSeen != null && Date.now() - lastSeen > STALE_THRESHOLD_MS;
+  const hasConnectionData = Boolean(
+    device?.lastSeen || device?.connectionType || device?.ipAddress || device?.networkType,
+  );
+  if (!isLoading && !hasConnectionData) return null;
 
   return (
     <SectionCard
       title="Connection"
       icon={WifiIcon}
       isLoading={isLoading}
-      isEmpty={isEmpty}
+      isEmpty={!device}
       emptyText="Connection data unavailable"
     >
       {device && (
         <div className={styles.content}>
-          {isStale && (
-            <span
-              className={styles.stalePill}
-              role="status"
-            >
-              No recent connection
-            </span>
-          )}
-
           <div className={styles.rows}>
             {device.lastSeen && (
               <div className={styles.row}>

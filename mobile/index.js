@@ -1,4 +1,6 @@
 import { registerRootComponent } from 'expo';
+import './src/features/childDevice/services/notificationSyncService';
+import './src/features/childDevice/services/inventoryBackgroundSyncService';
 import './src/services/locationService';
 
 import App from './App';
